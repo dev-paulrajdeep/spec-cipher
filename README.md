@@ -7,8 +7,9 @@
 > Its manifest records one resolved, recommendation-eligible standard. Verify
 > the active corpus with preflight and `GET /health` before a demo. The historical
 > checklist fallback is not the source for the judge walkthrough.
-> Authentic publications belong only in `officialBIS/` and are ingested by the
-> general-purpose `scripts\update_corpus.py` pipeline.
+> Authentic publications for this MVP belong in `officialBIS/` and are ingested
+> by `scripts\update_corpus.py`. Profile-driven ingestion is available for
+> isolated generic corpora; it does not build or replace the serving index.
 
 ## Source-of-truth distinction
 
@@ -17,19 +18,21 @@
 | `officialBIS/` | User-supplied technical/standards PDFs only | Local; never generated or committed |
 | `scripts/update_corpus.py` | Offline general PDF → JSONL → FAISS rebuild | Corpus update time |
 | `corpus/data/documents/`, `corpus.chunks.jsonl`, `manifest.json` | Generated corpus projection | Produced only by the updater |
+| `speccipher ingest --profile <profile.toml>` | Generic profile-driven extraction to canonical JSONL snapshots | Profile-selected local source and output roots |
 | `corpus/data/IS_Codes_for_Industrial_Pumps_Engineer_Checklist.json` | Historical/demo serving corpus | Checked-in demo data; **not** an official PDF extraction |
 | Flask runtime | Prefers eligible source-derived chunks, then the canonical source-derived corpus, then the historical checklist | Runtime request time; never parses PDFs |
 
-The ingestion implementation is document-family agnostic. Adding an IS, ISO,
-IEC, ASTM, EN, manual, or procurement specification PDF uses the same pipeline;
-document numbers and titles come from conservative source evidence, not
-standard-specific Python branches.
+The profile-driven ingestion core is format- and domain-neutral. Its TOML
+profiles select registered format adapters, extraction options, metadata and
+identifier rules, limits, and chunking. The existing standards updater remains
+the serving-corpus workflow and applies its conservative standards identity
+rules separately.
 
 SpecCipher never downloads source documents, never fabricates PDFs, and never
 treats mentioned document numbers inside a catalog PDF as independently indexed
 documents.
 
-## Updating the corpus (general-purpose PDF ingestion)
+## Updating the standards corpus (existing PDF workflow)
 
 **Corpus update time** is separate from **runtime request time**. The server
 never parses `officialBIS/` on startup or per request.
@@ -93,23 +96,45 @@ Dry-run:
 .\.venv\Scripts\python.exe scripts\update_corpus.py --check
 ```
 
+## Ingesting a generic local corpus
+
+For a separate corpus that should not enter the current standards serving
+index, copy `examples/ingestion/generic_local.toml`, create its configured
+`input/` directory, and run:
+
+```powershell
+.\.venv\Scripts\python.exe -m speccipher.cli.manage ingest --profile examples\ingestion\generic_local.toml --check
+.\.venv\Scripts\python.exe -m speccipher.cli.manage ingest --profile examples\ingestion\generic_local.toml
+```
+
+The check run extracts and validates without writing files. Normal runs write
+isolated snapshots and update that profile's `CURRENT` pointer only when every
+selected source and required metadata rule succeeds. See [CORPUS.md](CORPUS.md)
+for the snapshot layout, adapter extension points, and failure behavior. PDF
+profiles require the optional PyMuPDF build extra, installed with
+`python -m pip install -e ".[build]"`.
+
 ## Corpus release verification, building, and rollback
 
 SpecCipher 2.0 release directories use a separate immutable release contract (`release.json`, `catalog.sqlite`, `chunks.jsonl`, `vectors.faiss`, and `QUALITY.json`).
-Verify, list, or rollback active releases with the `speccipher` CLI:
+Verify or roll back releases with the `speccipher` CLI:
 
 ```powershell
 .\.venv\Scripts\python.exe -m speccipher.cli.manage release verify data\releases\CURRENT
-.\.venv\Scripts\python.exe -m speccipher.cli.manage release rollback
+.\.venv\Scripts\python.exe -m speccipher.cli.manage release rollback <previous_release_id>
 ```
 
-To build a new verified release bundle from authentic BIS source PDFs:
+To build and publish a release from canonical documents already extracted into
+`corpus/data/documents/`:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\build_release.py --input-dir officialBIS --output data/releases/release_bis_core_v2
+.\.venv\Scripts\python.exe scripts\build_release.py --release-id release_bis_core_v2 --batch-size 8 --device cpu
 ```
 
-See [release operations](docs/RELEASES.md) for full architecture details and manifest checks.
+This command does not read source PDFs; run `scripts/update_corpus.py` first to
+extract authentic PDFs into canonical documents. The release builder refuses to
+reuse an existing staging ID and never replaces a published release. See
+[release operations](docs/RELEASES.md) for prerequisites and manual staged-release commands.
 
 ## Run the current MVP
 

@@ -1,0 +1,46 @@
+version = 1
+
+[corpus]
+id = "example-corpus"
+
+[source]
+root = "input"
+include = ["**/*.pdf", "**/*.txt"]
+exclude = ["**/.git/**", "**/~$*"]
+
+[output]
+root = "output"
+
+[limits]
+max_file_bytes = 52428800
+max_content_units = 20000
+
+[formats.".pdf"]
+adapter = "pymupdf"
+media_type = "application/pdf"
+
+[formats.".pdf".options]
+extract_tables = true
+sparse_text_threshold = 20
+
+[formats.".txt"]
+adapter = "utf8_text"
+media_type = "text/plain"
+
+[formats.".txt".options]
+encoding = "utf-8"
+errors = "strict"
+
+[metadata]
+rules = [
+  { field = "title", source = "content", pattern = '^(?:Title|Document title):\s*(.+)$', group = 1 },
+]
+
+[identifiers]
+rules = []
+
+[chunking]
+adapter = "paragraph_chars"
+version = "1.0"
+max_chars = 1200
+overlap_chars = 120

@@ -1,4 +1,4 @@
-"""Build production Schema 2.0 immutable corpus release from authentic BIS standards."""
+"""Build and publish a Schema 2.0 corpus release from canonical document records."""
 
 from __future__ import annotations
 
@@ -6,32 +6,24 @@ import argparse
 import glob
 import json
 import os
-from pathlib import Path
-import subprocess
+import re
 import sys
 import time
+from pathlib import Path
 
 os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+_RELEASE_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 if str(PROJECT_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from speccipher.config.settings import Settings
-from speccipher.offline.assembly.records import records_from_canonical_documents
-from speccipher.offline.indexing.faiss_build import build_dense_payloads
-from speccipher.offline.indexing.fts_build import build_catalog_payloads
-from speccipher.offline.publishing.manifest import write_release_manifest
-from speccipher.release.manifest import verify_release
-from speccipher.release.publisher import ReleasePublisher
-
-
 def _read_chunk_records(path: Path):
     with path.open(encoding="utf-8") as stream:
-        for line_number, line in enumerate(stream, start=1):
+        for line in stream:
             if not line.strip():
                 continue
             val = json.loads(line)
@@ -44,25 +36,32 @@ def build_release(
     batch_size: int = 8,
     device: str = "cpu",
     allow_download: bool = True,
-    force: bool = False,
 ) -> Path:
+    if not isinstance(release_id, str) or _RELEASE_ID_PATTERN.fullmatch(release_id) is None:
+        raise ValueError(f"Invalid release ID: {release_id!r}")
+
     data_root = PROJECT_ROOT / "data"
     staging_root = data_root / "staging"
     releases_root = data_root / "releases"
     stage_dir = staging_root / release_id
     published_dir = releases_root / release_id
 
-    if published_dir.exists() and not force:
+    if published_dir.exists():
         print(f"Release {release_id} is already published at {published_dir}")
         return published_dir
 
     if stage_dir.exists():
-        if force:
-            print(f"Removing existing staging directory {stage_dir}")
-            import shutil
-            shutil.rmtree(stage_dir)
-        else:
-            raise FileExistsError(f"Staging directory {stage_dir} already exists. Use --force to rebuild.")
+        raise FileExistsError(
+            f"Staging directory {stage_dir} already exists; refusing to remove or overwrite it. "
+            "Use a new --release-id or inspect and remove the staged data manually."
+        )
+
+    from speccipher.offline.assembly.records import records_from_canonical_documents
+    from speccipher.offline.indexing.faiss_build import build_dense_payloads
+    from speccipher.offline.indexing.fts_build import build_catalog_payloads
+    from speccipher.offline.publishing.manifest import write_release_manifest
+    from speccipher.release.manifest import verify_release
+    from speccipher.release.publisher import ReleasePublisher
 
     stage_dir.mkdir(parents=True, exist_ok=True)
     print(f"Building Schema 2.0 release '{release_id}' in staging: {stage_dir}")
@@ -75,7 +74,7 @@ def build_release(
 
     canonical_docs = []
     for dp in doc_paths:
-        with open(dp, "r", encoding="utf-8") as f:
+        with open(dp, encoding="utf-8") as f:
             doc_data = json.load(f)
             canonical_docs.append(doc_data)
 
@@ -217,8 +216,7 @@ def build_release(
     return final_path
 
 
-def main() -> int:
-    sys.stderr = sys.stdout
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--release-id",
@@ -239,12 +237,12 @@ def main() -> int:
         choices=["cpu", "cuda", "auto"],
         help="Embedding device (default: cpu)",
     )
-    parser.add_argument(
-        "--force",
-        action="store_true",
-        help="Overwrite existing staging or published release directory",
-    )
-    args = parser.parse_args()
+    return parser
+
+
+def main() -> int:
+    sys.stderr = sys.stdout
+    args = _build_parser().parse_args()
 
     try:
         build_release(
@@ -252,7 +250,6 @@ def main() -> int:
             batch_size=args.batch_size,
             device=args.device,
             allow_download=True,
-            force=args.force,
         )
         return 0
     except Exception as exc:

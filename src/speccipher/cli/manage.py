@@ -57,6 +57,16 @@ def _parser() -> argparse.ArgumentParser:
     rollback = commands.add_parser("rollback", help="point CURRENT to a verified release")
     rollback.add_argument("release_id", help="previously published release directory name")
 
+    ingest = commands.add_parser(
+        "ingest", help="ingest local sources using an explicit TOML profile"
+    )
+    ingest.add_argument(
+        "--profile", required=True, type=Path, help="path to the TOML ingestion profile"
+    )
+    ingest.add_argument(
+        "--check", action="store_true", help="extract and validate without writing output"
+    )
+
     release_group = commands.add_parser("release", help="manage immutable releases")
     release_sub = release_group.add_subparsers(dest="release_command", required=True)
 
@@ -126,6 +136,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run one release-management command and return a process exit code."""
     parser = _parser()
     args = parser.parse_args(argv)
+    if args.command == "ingest":
+        from speccipher.offline.ingestion import IngestionRunner
+
+        try:
+            result = IngestionRunner(args.profile).run(check_only=args.check)
+            _print_json(result.to_dict())
+        except Exception as exc:
+            print(f"speccipher ingest: {exc}", file=sys.stderr)
+            return 2
+        return 0 if result.status == "succeeded" else 2
+
     settings = Settings.from_env()
     data_root = settings.paths.project_root / "data"
     publisher = ReleasePublisher(data_root / "staging", data_root / "releases")

@@ -12,6 +12,15 @@ from .errors import (
     ProvenanceValidationError,
 )
 from .identity import StandardId, StandardStub, format_standard_code
+from .ingestion import (
+    CanonicalChunk,
+    CanonicalDocument,
+    ContentElement,
+    ContentUnit,
+    DocumentIdentifier,
+    FieldEvidence,
+    IngestionFinding,
+)
 from .models import DocumentChunk, LogicalDocument, MissingVolume, Section, SourceFile
 from .recommendation import Confidence, ConfidenceLevel, Recommendation
 from .relationships import Relationship, RelationshipRole, StandardRelationship
@@ -27,6 +36,14 @@ __all__ = [
     "StandardId",
     "StandardStub",
     "format_standard_code",
+    # Generic ingestion records
+    "FieldEvidence",
+    "DocumentIdentifier",
+    "ContentElement",
+    "ContentUnit",
+    "IngestionFinding",
+    "CanonicalDocument",
+    "CanonicalChunk",
     # Models
     "SourceFile",
     "LogicalDocument",

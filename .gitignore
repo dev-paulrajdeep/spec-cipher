@@ -54,6 +54,8 @@ cover/
 # Generated retrieval bundle and immutable release data; rebuild from local sources.
 retrieval-index/
 /data/
+examples/ingestion/input/
+examples/ingestion/output/
 
 # Translations
 *.mo

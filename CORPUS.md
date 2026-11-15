@@ -13,12 +13,82 @@ document.
 
 | Layer | Location | Role |
 | --- | --- | --- |
-| SOURCE DATA | `officialBIS/` (or `SPEC_CIPHER_BIS_SOURCE_DIR`) | User-supplied PDFs only. Never generated, never committed. |
+| SOURCE DATA | Profile-selected local directory; the legacy workflow uses `officialBIS/` | User-supplied sources only. Never generated, never committed. |
 | GENERATED ARTIFACTS | `corpus/data/documents/`, `corpus.chunks.jsonl`, `manifest.json`, `retrieval-index/` | Produced only by `scripts/update_corpus.py`. |
+| GENERIC SNAPSHOTS | Profile-selected output root with `runs/`, `.staging/`, and `CURRENT` | Produced only by `speccipher ingest --profile ...`; independent of the serving release. |
 | LEGACY DEMO DATA | `corpus/data/IS_Codes_for_Industrial_Pumps_Engineer_Checklist.json` | Historical checklist for demo serving when no authentic source-derived corpus exists. Not an official PDF extraction. |
 | RUNTIME STATE | Flask process | Loads the persisted FAISS bundle. **Does not parse PDFs.** |
 
-## Adding a new PDF
+## Profile-driven local ingestion
+
+Use the profile-driven command when the corpus is not the existing standards
+corpus, or when you want ingestion output without building retrieval indexes.
+It accepts configured local formats and writes generic canonical document and
+chunk records. The built-in adapters support PDF and UTF-8 text; profiles choose
+the file patterns, extraction options, metadata and identifier rules, safety
+limits, chunker, and output root.
+
+Copy [the example profile](examples/ingestion/generic_local.toml) and create its
+`input/` directory. Paths in the profile are relative to the profile file.
+Inspect a run without writing output:
+
+```powershell
+.\.venv\Scripts\python.exe -m speccipher.cli.manage ingest --profile examples\ingestion\generic_local.toml --check
+```
+
+Run ingestion and write an isolated snapshot:
+
+```powershell
+.\.venv\Scripts\python.exe -m speccipher.cli.manage ingest --profile examples\ingestion\generic_local.toml
+```
+
+Successful runs are promoted under `output/runs/<run-id>/` and atomically
+selected by `output/CURRENT`. Failed runs retain their report and partial
+artifacts under `output/.staging/<run-id>/`; they do not change `CURRENT`.
+Identical file bytes are recorded in `duplicates.jsonl`. Any extraction or
+required-evidence error blocks promotion. Check mode runs validation and
+extraction without writing staged files or assets.
+
+Each successful or failed run contains `documents.jsonl`, `chunks.jsonl`,
+`duplicates.jsonl`, `failures.jsonl`, and `manifest.json`. Canonical document
+records keep relative source paths, content hashes, configurable metadata with
+evidence, identifiers with evidence, located content units, and findings.
+Chunk records retain their document and unit IDs, locations, and configured
+chunking version. Run IDs vary, while document and chunk IDs are deterministic
+for the same profile identity, relative source path, and extracted content.
+
+PDF profiles require the optional PyMuPDF build extra, installed with
+`python -m pip install -e ".[build]"`. The built-in PDF adapter extracts page
+text and detected tables. Sparse pages are reported as requiring OCR; this
+command does not run OCR. It does not build embeddings, a search index, a
+catalog, or a serving release.
+
+Additional formats and chunkers can be installed as Python entry points in the
+`speccipher.ingestion.extractors` and `speccipher.ingestion.chunkers` groups.
+Each entry point must export an adapter object or a no-argument factory. A
+profile selects its registered ID in the matching format table's `adapter`
+field or `chunking.adapter`. Application code can also supply an
+`AdapterRegistry` directly. Projection adapters use the
+`speccipher.ingestion.projections` group. The optional
+`speccipher_standard_v1` projection requires an explicit identifier scheme and
+metadata field mapping; generic ingestion never assigns standard identity or
+recommendation eligibility on its own.
+
+For example, an installed adapter package can register a Markdown extractor in
+its `pyproject.toml`:
+
+```toml
+[project.entry-points."speccipher.ingestion.extractors"]
+markdown = "my_package.adapters:MarkdownAdapter"
+```
+
+The TOML profile then selects `adapter = "markdown"` for the `.md` format.
+
+This path is separate from the existing standards-specific update workflow
+below. `scripts/update_corpus.py` continues to build the legacy standard corpus
+and retrieval index.
+
+## Adding a PDF to the standards corpus
 
 1. Place the PDF in `officialBIS/` (nested folders are fine).
 2. Run:
@@ -39,7 +109,7 @@ Optional check mode:
 
 Useful flags: `--source`, `--output`, `--device`, `--allow-cpu-fallback`, `--force`.
 
-## End-to-end ingestion flow
+## Legacy standards updater flow
 
 ```text
 LOCAL PDF DIRECTORY
@@ -128,18 +198,19 @@ If no provider is configured, the page is kept and an `uncertain` validation
 issue records that OCR is required. Image-only PDFs are reported as failures
 with remediation; the pipeline does not pretend OCR ran.
 
-## Canonical record
+## Legacy canonical record
 
-`StandardDocument` is the downstream representation: `schema_version`,
-`metadata`, `pages`, `sections`, `relationships`, `chunks`, `validation`, and
-optional `raw_asset_directory`.
+The profile-driven path emits generic `CanonicalDocument` and `CanonicalChunk`
+records. The legacy standards updater emits `StandardDocument` records with
+`schema_version`, `metadata`, `pages`, `sections`, `relationships`, `chunks`,
+`validation`, and optional `raw_asset_directory`.
 
 ## Manifest
 
-`corpus/data/manifest.json` records schema/ingestion/chunking versions, source
-directory identity, document and chunk counts, fingerprints, unresolved and
-failed documents, and embedding/index identity after rebuild. Startup can detect
-stale indexes when fingerprints diverge.
+The standards updater's `corpus/data/manifest.json` records schema, ingestion,
+and chunking versions, source directory identity, document and chunk counts,
+fingerprints, unresolved and failed documents, and embedding/index identity
+after rebuild. Startup can detect stale indexes when fingerprints diverge.
 
 ## Historical demo checklist
 
@@ -149,9 +220,9 @@ absent, runtime may fall back to that checklist for demonstration only.
 
 ## Tests
 
-Corpus update tests use **synthetic fixture PDFs only** (generic identities such
-as TECH-1001 / STD-A / DOC-2026-001). Production code does not hard-code those
-values. Run:
+Corpus update tests use **synthetic fixture PDFs only**. Production code does
+not hard-code fixture identities. Profile-driven ingestion tests cover custom
+formats, deterministic generic IDs, failure staging, and PDF extraction. Run:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests --disable-warnings --maxfail=1 -p no:cacheprovider

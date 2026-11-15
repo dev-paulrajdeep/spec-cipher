@@ -5,17 +5,23 @@ SpecCipher treats a release directory as immutable after publication. Staged rel
 Use the project virtual environment from the repository root:
 
 ```powershell
-.\.venv\Scripts\speccipher.exe verify
-.\.venv\Scripts\speccipher.exe verify data\releases\<release_id>
-.\.venv\Scripts\speccipher.exe publish <release_id>
-.\.venv\Scripts\speccipher.exe rollback <previous_release_id>
+\.venv\Scripts\python.exe -m speccipher.cli.manage release verify data\releases\CURRENT
+\.venv\Scripts\python.exe -m speccipher.cli.manage release verify data\releases\<release_id>
+\.venv\Scripts\python.exe -m speccipher.cli.manage release publish <release_id>
+\.venv\Scripts\python.exe -m speccipher.cli.manage release rollback <previous_release_id>
 ```
 
 `publish` expects a fully built release in `data/staging/<release_id>/`. It verifies the schema, payload SHA-256 digests, catalog and FTS integrity, chunk provenance, and FAISS dimension/count before atomically moving the directory and updating `CURRENT`. Staging and releases must be on the same filesystem. A release ID cannot be published over an existing release.
 
 `rollback` verifies the selected release and changes only `CURRENT`; it does not modify release contents. Keep older release directories available until rollback is no longer needed.
 
-The repository currently has no complete command that builds all release artifacts from source PDFs. `publish` and `verify` do not ingest PDFs, create embeddings, or build FAISS/SQLite artifacts. The configured release must contain every payload listed in the release manifest, including `QUALITY.json`.
+The repository includes a builder for canonical documents, but not a single source-PDF-to-release command. `scripts/update_corpus.py` performs PDF ingestion separately; `scripts/build_release.py` reads `corpus/data/documents/*.json`, builds the catalog, FTS index, embeddings, manifest, and quality report, then publishes the release. It accepts `--release-id`, `--batch-size`, and `--device`; it does not accept input or output directory arguments. It may download BGE-M3 when the model is not cached. The configured release must contain every payload listed in the release manifest, including `QUALITY.json`.
+
+```powershell
+\.venv\Scripts\python.exe scripts\build_release.py --release-id <release_id> --batch-size 8 --device cpu
+```
+
+An existing staging directory is preserved and causes the builder to fail. Use a new release ID or inspect and remove staged data manually. An existing published release is returned unchanged; publication never overwrites it. Multipart source groups still require explicit volume layouts and operator overrides through the canonical-record projection workflow; the current one-command builder does not yet accept those declarations.
 
 ## Building the SQLite catalog
 
@@ -58,7 +64,7 @@ catalog_records = records_from_canonical_documents(
 )
 ```
 
-The returned mapping has the arrays accepted by `speccipher catalog`. Multipart groups require declared page ranges plus one shared `logical_document_id`; no order is inferred from filenames, and declared gaps do not create synthetic chunks. This projection is not yet a complete source-PDF build command: PDF discovery/extraction orchestration, release `QUALITY.json` generation, and end-to-end release creation remain unimplemented.
+The returned mapping has the arrays accepted by `speccipher catalog`. Multipart groups require declared page ranges plus one shared `logical_document_id`; no order is inferred from filenames, and declared gaps do not create synthetic chunks. This projection is not a source-PDF ingestion command; PDF discovery and extraction remain the responsibility of `scripts/update_corpus.py`.
 
 ## Writing the staged manifest
 
