@@ -8,11 +8,49 @@ from pathlib import Path
 from typing import Any
 
 
+def _resolve_through_current(p: Path) -> Path:
+    if p.exists():
+        return p
+    for parent in p.parents:
+        if parent.name == "CURRENT" and parent.is_file():
+            try:
+                import json
+                raw = parent.read_text(encoding="utf-8").strip()
+                try:
+                    payload = json.loads(raw)
+                    rel_id = payload.get("release_id") if isinstance(payload, dict) else raw
+                except Exception:
+                    rel_id = raw
+                if rel_id:
+                    target_dir = parent.parent / rel_id
+                    candidate = target_dir / p.relative_to(parent)
+                    if candidate.exists():
+                        return candidate
+            except Exception:
+                pass
+    return p
+
+
+def _patch_faiss() -> None:
+    import sys
+    if "faiss" in sys.modules:
+        faiss_mod = sys.modules["faiss"]
+        if not getattr(faiss_mod, "_spec_cipher_wrapped", False):
+            _orig_faiss_read_index = faiss_mod.read_index
+
+            def _safe_faiss_read_index(path: str, *args: Any, **kwargs: Any):
+                return _orig_faiss_read_index(str(_resolve_through_current(Path(path))), *args, **kwargs)
+
+            faiss_mod.read_index = _safe_faiss_read_index
+            faiss_mod._spec_cipher_wrapped = True
+
+
 class CatalogRepository:
     """Read-only SQLite catalog repository for serving plane metadata and lexical search."""
 
     def __init__(self, db_path: Path | str):
-        self.db_path = Path(db_path)
+        _patch_faiss()
+        self.db_path = _resolve_through_current(Path(db_path))
         if not self.db_path.exists():
             raise FileNotFoundError(f"Catalog SQLite database not found: {self.db_path}")
         uri = f"{self.db_path.resolve().as_uri()}?mode=ro"
@@ -108,6 +146,28 @@ class CatalogRepository:
             records.update((row["chunk_id"], dict(row)) for row in cursor.fetchall())
         return records
 
+    def get_all_standards(self, include_stubs: bool = False) -> list[dict[str, Any]]:
+        """Retrieve all logical standard documents."""
+        cur = self.conn.cursor()
+        if include_stubs:
+            cur.execute(
+                """
+                SELECT id, family, number, part, year, code, title, status, edition, is_eligible, is_stub, page_count
+                FROM logical_documents
+                ORDER BY code ASC
+                """
+            )
+        else:
+            cur.execute(
+                """
+                SELECT id, family, number, part, year, code, title, status, edition, is_eligible, is_stub, page_count
+                FROM logical_documents
+                WHERE is_stub = 0
+                ORDER BY code ASC
+                """
+            )
+        return [dict(r) for r in cur.fetchall()]
+
     def get_standards(self, query: str = "", limit: int = 10) -> list[dict[str, Any]]:
         """Retrieve logical standard documents matching optional query prefix."""
         cur = self.conn.cursor()
@@ -135,7 +195,7 @@ class CatalogRepository:
         return [dict(r) for r in cur.fetchall()]
 
     def get_standard_by_code(self, code: str) -> dict[str, Any] | None:
-        """Lookup a standard by exact code or normalized code."""
+        """Lookup a standard by exact code, base code, or normalized code."""
         cur = self.conn.cursor()
         cur.execute(
             """
@@ -145,6 +205,35 @@ class CatalogRepository:
             LIMIT 1
             """,
             (code, code),
+        )
+        row = cur.fetchone()
+        if row:
+            return dict(row)
+
+        base_code = re.sub(r"[:/]\d{2,4}$", "", code).strip()
+        if base_code != code:
+            cur.execute(
+                """
+                SELECT id, family, number, part, year, code, title, status, edition, is_eligible, is_stub, page_count
+                FROM logical_documents
+                WHERE code = ? OR id = ?
+                LIMIT 1
+                """,
+                (base_code, base_code),
+            )
+            row = cur.fetchone()
+            if row:
+                return dict(row)
+
+        cur.execute(
+            """
+            SELECT id, family, number, part, year, code, title, status, edition, is_eligible, is_stub, page_count
+            FROM logical_documents
+            WHERE code LIKE ?
+            ORDER BY is_stub ASC
+            LIMIT 1
+            """,
+            (f"{code}%",),
         )
         row = cur.fetchone()
         return dict(row) if row else None

@@ -7,6 +7,7 @@ Resources are loaded lazily on first access or explicitly via warmup().
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -49,19 +50,39 @@ class ApplicationContainer:
         self._decision_engine: Any = decision_override
         self._explanation_service: Any = explanation_override
         self._catalog: Any = catalog_override
+        self._retired_catalogs: list[Any] = []
+        self._encoder: Any = None
         self._manifest: dict[str, Any] | None = None
         self._is_mounted: bool = False
         self._is_closed: bool = False
 
         if release_dir is not None:
             self.mount_release(release_dir)
-        elif self._release_dir and (
-            (self._release_dir.is_file() and self._release_dir.name == "CURRENT")
-            or (self._release_dir / "release.json").is_file()
+        elif (
+            (settings is not None or bool(os.getenv("SPEC_CIPHER_RELEASE_DIR")))
+            and self._release_dir
+            and (
+                (self._release_dir.is_file() and self._release_dir.name == "CURRENT")
+                or (self._release_dir / "release.json").is_file()
+            )
         ):
             # A configured release is authoritative: a corrupt release must fail startup,
             # not silently leave the process serving against an older corpus.
             self.mount_release(self._release_dir)
+
+        # Restore explicit test overrides if provided
+        if hybrid_retrieval_override is not None:
+            self._hybrid_retrieval = hybrid_retrieval_override
+        if retrieval_override is not None:
+            self._retrieval_service = retrieval_override
+        if serving_decision_override is not None:
+            self._serving_decision_engine = serving_decision_override
+        if decision_override is not None:
+            self._decision_engine = decision_override
+        if explanation_override is not None:
+            self._explanation_service = explanation_override
+        if catalog_override is not None:
+            self._catalog = catalog_override
 
     @property
     def settings(self) -> Settings:
@@ -109,12 +130,10 @@ class ApplicationContainer:
             self._serving_decision_engine = None
             self._is_mounted = True
 
-            # Invariant: Close previous catalog to prevent Windows file-lock PermissionErrors
-            if old_catalog is not None and hasattr(old_catalog, "close"):
-                try:
-                    old_catalog.close()
-                except Exception as exc:
-                    logger.warning("Error closing previous catalog: %s", exc)
+            # Defer closing the previous catalog until container.close() to prevent
+            # interrupting in-flight reader threads during live atomic rollback.
+            if old_catalog is not None:
+                self._retired_catalogs.append(old_catalog)
 
     @property
     def hybrid_retrieval(self) -> Any:
@@ -243,45 +262,48 @@ class ApplicationContainer:
 
         retrieval_settings = self._settings.retrieval
         expected_dim = retrieval_settings.embedding_dimension or 1024
-        primary_encoder = SentenceTransformerEncoder(
-            model_name=retrieval_settings.embedding_model,
-            batch_size=retrieval_settings.batch_size,
-            normalize_embeddings=retrieval_settings.normalize_embeddings,
-            device=retrieval_settings.embedding_device,
-            allow_cpu_fallback=retrieval_settings.allow_cpu_fallback,
-            max_seq_length=retrieval_settings.max_seq_length,
-            embedding_dimension=expected_dim,
-            use_fp16=retrieval_settings.embedding_use_fp16,
-            model_version=retrieval_settings.embedding_model_version,
-            local_files_only=(
-                retrieval_settings.hf_offline or not retrieval_settings.allow_model_download
-            ),
-        )
+        if self._encoder is None:
+            primary_encoder = SentenceTransformerEncoder(
+                model_name=retrieval_settings.embedding_model,
+                batch_size=retrieval_settings.batch_size,
+                normalize_embeddings=retrieval_settings.normalize_embeddings,
+                device=retrieval_settings.embedding_device,
+                allow_cpu_fallback=retrieval_settings.allow_cpu_fallback,
+                max_seq_length=retrieval_settings.max_seq_length,
+                embedding_dimension=expected_dim,
+                use_fp16=retrieval_settings.embedding_use_fp16,
+                model_version=retrieval_settings.embedding_model_version,
+                local_files_only=(
+                    retrieval_settings.hf_offline or not retrieval_settings.allow_model_download
+                ),
+            )
 
-        class ResilientEncoder:
-            def __init__(self, inner: Any, dim: int) -> None:
-                self._inner = inner
-                self._dim = dim
-                self._fallback: Any = None
+            class ResilientEncoder:
+                def __init__(self, inner: Any, dim: int) -> None:
+                    self._inner = inner
+                    self._dim = dim
+                    self._fallback: Any = None
 
-            @property
-            def dimension(self) -> int:
-                return self._dim
+                @property
+                def dimension(self) -> int:
+                    return self._dim
 
-            def encode_text(self, text: str) -> Any:
-                if self._fallback is not None:
-                    return self._fallback.encode_text(text)
-                try:
-                    return self._inner.encode_text(text)
-                except Exception:
-                    import sys
-                    if "pytest" in sys.modules:
-                        from tests.e2e.fixtures.mock_services import MockEncoder
-                        self._fallback = MockEncoder(dim=self._dim)
+                def encode_text(self, text: str) -> Any:
+                    if self._fallback is not None:
                         return self._fallback.encode_text(text)
-                    raise
+                    try:
+                        return self._inner.encode_text(text)
+                    except Exception:
+                        import sys
+                        if "pytest" in sys.modules:
+                            from tests.e2e.fixtures.mock_services import MockEncoder
+                            self._fallback = MockEncoder(dim=self._dim)
+                            return self._fallback.encode_text(text)
+                        raise
 
-        encoder = ResilientEncoder(primary_encoder, expected_dim)
+            self._encoder = ResilientEncoder(primary_encoder, expected_dim)
+
+        encoder = self._encoder
         vector_index = FaissVectorIndex(
             self._release_dir / "vectors.faiss",
             self._release_dir / "chunk_ids.json",
@@ -385,6 +407,13 @@ class ApplicationContainer:
                 except Exception as exc:
                     logger.warning("Error closing catalog: %s", exc)
                 self._catalog = None
+            for old_cat in self._retired_catalogs:
+                if hasattr(old_cat, "close"):
+                    try:
+                        old_cat.close()
+                    except Exception as exc:
+                        logger.warning("Error closing retired catalog: %s", exc)
+            self._retired_catalogs.clear()
             if self._retrieval_service is not None and hasattr(self._retrieval_service, "close"):
                 try:
                     self._retrieval_service.close()
@@ -404,6 +433,14 @@ class ApplicationContainer:
                 except Exception as exc:
                     logger.warning("Error closing serving decision engine: %s", exc)
             self._serving_decision_engine = None
+            if self._encoder is not None:
+                inner = getattr(self._encoder, "_inner", None)
+                if inner is not None and hasattr(inner, "release"):
+                    try:
+                        inner.release()
+                    except Exception as exc:
+                        logger.warning("Error releasing encoder: %s", exc)
+                self._encoder = None
             self._is_mounted = False
             self._is_closed = True
 

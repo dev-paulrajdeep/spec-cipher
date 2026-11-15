@@ -238,8 +238,8 @@ class ExplanationSettings:
 class DecisionSettings:
     """Decision, constraint, and applicability parameters."""
 
-    minimum_applicability: float = 0.20
-    minimum_final_score: float = 0.20
+    minimum_applicability: float = 0.25
+    minimum_final_score: float = 0.25
     evidence_limit: int = 3
     relationship_depth: int = 1
     final_top_k: int = 5
@@ -377,8 +377,8 @@ class Settings:
         )
 
         decision = overrides.get("decision") or DecisionSettings(
-            minimum_applicability=_env_float(env, "SPEC_CIPHER_MINIMUM_APPLICABILITY", 0.20),
-            minimum_final_score=_env_float(env, "SPEC_CIPHER_MINIMUM_FINAL_SCORE", 0.20),
+            minimum_applicability=_env_float(env, "SPEC_CIPHER_MINIMUM_APPLICABILITY", 0.25),
+            minimum_final_score=_env_float(env, "SPEC_CIPHER_MINIMUM_FINAL_SCORE", 0.25),
             evidence_limit=_env_int(env, "SPEC_CIPHER_EVIDENCE_LIMIT", 3),
             relationship_depth=_env_int(env, "SPEC_CIPHER_RELATIONSHIP_DEPTH", 1),
             final_top_k=_env_int(env, "SPEC_CIPHER_FINAL_TOP_K", 5),

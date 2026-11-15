@@ -508,8 +508,13 @@ def deterministic_explanation(recommendation: Recommendation) -> Explanation:
             summary += f": {evidence_snippet}"
         else:
             summary += "."
+        app_score = (
+            recommendation.applicability.overall
+            if hasattr(recommendation, "applicability") and hasattr(recommendation.applicability, "overall")
+            else getattr(recommendation, "applicability_score", 0.0)
+        )
         key_points = [
-            f"Applicability score: {recommendation.applicability.overall:.2f}.",
+            f"Applicability score: {app_score:.2f}.",
             f"Evidence chunk: {primary.chunk_id}.",
             f"Source page: {primary.page_start}.",
         ]
@@ -517,7 +522,12 @@ def deterministic_explanation(recommendation: Recommendation) -> Explanation:
         summary = (
             f"{recommendation.standard_number} is supported by the finalized recommendation pipeline."
         )
-        key_points = [f"Applicability score: {recommendation.applicability.overall:.2f}."]
+        app_score = (
+            recommendation.applicability.overall
+            if hasattr(recommendation, "applicability") and hasattr(recommendation.applicability, "overall")
+            else getattr(recommendation, "applicability_score", 0.0)
+        )
+        key_points = [f"Applicability score: {app_score:.2f}."]
     return {
         "summary": summary,
         "key_points": key_points,

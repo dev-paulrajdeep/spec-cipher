@@ -93,6 +93,19 @@ class ResultsManager {
         this.renderRecommendations(
             this.currentRecommendations
         );
+
+        /*
+         * Progressively load rank-1 generative explanation if pending
+         */
+        if (
+            this.currentRecommendations.length > 0 &&
+            this.currentRecommendations[0].explanation_mode === 'pending'
+        ) {
+            this.loadProgressiveExplanation(
+                meta.querySummary || response?.user_input || '',
+                this.currentRecommendations[0]
+            );
+        }
     }
 
     renderQuerySummary(response, meta) {
@@ -371,6 +384,7 @@ class ResultsManager {
                 ? 'Generative evidence-grounded summary'
                 : 'Evidence-grounded summary');
         const explanationNote = standard?.explanation_note || '';
+        const confLevel = standard?.confidence?.level || standard?.confidence_level || '';
         const relatedTopics =
             Array.isArray(standard?.related_topics)
                 ? standard.related_topics
@@ -402,6 +416,7 @@ class ResultsManager {
                         <span class="status-badge active">
                             Recommended
                         </span>
+                        ${confLevel ? `<span class="confidence-indicator ${window.ui.escapeHtml(confLevel.toLowerCase())}" style="margin-left: 0.5rem;">● Confidence: ${window.ui.escapeHtml(confLevel)}</span>` : ''}
 
                     </div>
 
@@ -602,6 +617,46 @@ class ResultsManager {
         }
         const pattern = terms.map((term) => String(term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
         return escaped.replace(new RegExp(`(${pattern})`, 'gi'), '<mark>$1</mark>');
+    }
+
+    async loadProgressiveExplanation(query, primaryRec) {
+        const block = document.querySelector('[data-testid="explanation-block"]');
+        if (!block) return;
+        const modeEl = block.querySelector('[data-testid="explanation-mode"]');
+        const contentEl = block.querySelector('.evidence-content');
+        if (modeEl) modeEl.textContent = 'Evidence-grounded summary';
+        if (contentEl) contentEl.textContent = 'Synthesizing verified clause evidence with AI...';
+
+        try {
+            const stdCode = primaryRec.is_code || primaryRec.standard_number;
+            const evidenceChunkIds = (primaryRec.evidence || []).map((e) => e.chunk_id || e);
+            const explainRes = await window.apiClient.explainV1(query, stdCode, evidenceChunkIds);
+            if (explainRes && explainRes.explanation) {
+                primaryRec.explanation = explainRes.explanation;
+                primaryRec.explanation_mode = explainRes.mode || 'generative';
+                primaryRec.explanation_label = explainRes.mode === 'generative'
+                    ? 'Generative evidence-grounded summary'
+                    : 'Evidence-grounded summary';
+                primaryRec.explanation_note = explainRes.warning || '';
+
+                if (modeEl) modeEl.textContent = primaryRec.explanation_label;
+                if (contentEl) contentEl.textContent = explainRes.explanation.summary || 'Summary unavailable.';
+                if (explainRes.warning) {
+                    let noteEl = block.querySelector('[data-testid="explanation-note"]');
+                    if (!noteEl) {
+                        noteEl = document.createElement('div');
+                        noteEl.className = 'explanation-note';
+                        noteEl.setAttribute('data-testid', 'explanation-note');
+                        block.appendChild(noteEl);
+                    }
+                    noteEl.textContent = explainRes.warning;
+                }
+            }
+        } catch (err) {
+            console.warn('Progressive explanation error:', err);
+            if (modeEl) modeEl.textContent = 'Evidence-grounded summary';
+            if (contentEl) contentEl.textContent = 'Primary recommendation grounded in verified corpus clauses.';
+        }
     }
 }
 

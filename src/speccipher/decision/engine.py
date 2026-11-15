@@ -119,8 +119,8 @@ class DecisionEngine:
         self,
         catalog: DecisionCatalog,
         *,
-        minimum_applicability: float = 0.20,
-        minimum_final_score: float = 0.20,
+        minimum_applicability: float = 0.25,
+        minimum_final_score: float = 0.25,
         evidence_limit: int = 3,
         rerank_weight: float = 0.35,
         reranker: CandidateReranker | None = None,
@@ -257,7 +257,10 @@ class DecisionEngine:
                 evidence_text=evidence_text,
                 scope_text=scope_text,
             )
-            if applicability.product <= 0 or applicability.overall < self.minimum_applicability:
+            if (
+                applicability.product <= 0
+                or applicability.overall < self.minimum_applicability
+            ):
                 rejection_reasons.add("INSUFFICIENT_EVIDENCE")
                 continue
 

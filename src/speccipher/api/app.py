@@ -598,8 +598,25 @@ def create_app(
                 503,
                 "The recommendation could not be revalidated against the mounted release",
             )
+        target_code = std_code.strip()
+        base_code = target_code
+        try:
+            from speccipher.domain.identity import StandardId, format_standard_code
+
+            parsed_id = StandardId.parse(target_code)
+            base_code = format_standard_code(
+                parsed_id.family, parsed_id.number, parsed_id.part, None
+            )
+        except Exception:
+            parsed_id = None
+
         finalized = next(
-            (item for item in decision_run.decisions if item.standard_code == std_code.strip()),
+            (
+                item
+                for item in decision_run.decisions
+                if item.standard_code in {target_code, base_code}
+                or (parsed_id and item.standard_code.startswith(base_code))
+            ),
             None,
         )
         if finalized is None:
@@ -618,7 +635,11 @@ def create_app(
                 "Evidence must come from the finalized recommendation for this requirement",
             )
 
-        standard = c.catalog.get_standard_by_code(std_code.strip())
+        standard = (
+            c.catalog.get_standard_by_code(finalized.standard_code)
+            or c.catalog.get_standard_by_code(base_code)
+            or c.catalog.get_standard_by_code(target_code)
+        )
         if not standard:
             return _problem_details("Standard Not Found", 404, "Standard is not in the mounted release")
         if bool(standard.get("is_stub")) or not bool(standard.get("is_eligible")):
@@ -826,10 +847,13 @@ def create_app(
                 results = c._retrieval_service.search(user_input, top_k=c.settings.retrieval.top_k)
                 run = c._decision_engine.recommend(user_input, results)
                 raw_recs = tuple(getattr(run, "recommendations", ()))
-                active_reasoner = (
-                    getattr(sys.modules.get("backend.app"), "qwen_reasoner", None)
-                    or c.explanation_service
-                )
+                backend_mod = sys.modules.get("backend.app")
+                if c._explanation_service is not None:
+                    active_reasoner = c._explanation_service
+                elif backend_mod is not None and "qwen_reasoner" in getattr(backend_mod, "__dict__", {}):
+                    active_reasoner = backend_mod.__dict__["qwen_reasoner"]
+                else:
+                    active_reasoner = c.explanation_service
                 recommendations = _serialize_recommendations(
                     user_input,
                     raw_recs[: min(c.settings.retrieval.final_top_k, 5)],

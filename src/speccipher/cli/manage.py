@@ -56,6 +56,18 @@ def _parser() -> argparse.ArgumentParser:
 
     rollback = commands.add_parser("rollback", help="point CURRENT to a verified release")
     rollback.add_argument("release_id", help="previously published release directory name")
+
+    release_group = commands.add_parser("release", help="manage immutable releases")
+    release_sub = release_group.add_subparsers(dest="release_command", required=True)
+
+    rel_verify = release_sub.add_parser("verify", help="verify a release or CURRENT")
+    rel_verify.add_argument("release", nargs="?", help="release directory or CURRENT pointer")
+
+    rel_rollback = release_sub.add_parser("rollback", help="point CURRENT to a verified release")
+    rel_rollback.add_argument("release_id", help="previously published release directory name")
+
+    rel_publish = release_sub.add_parser("publish", help="verify and atomically publish a staged release")
+    rel_publish.add_argument("release_id", help="staged release directory name")
     return parser
 
 
@@ -119,12 +131,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     publisher = ReleasePublisher(data_root / "staging", data_root / "releases")
 
     try:
-        if args.command == "verify":
+        if args.command == "verify" or (args.command == "release" and args.release_command == "verify"):
             release_path = Path(args.release) if args.release else settings.paths.release_path
             _print_json(verify_release(release_path))
-        elif args.command == "publish":
+            print("Release integrity verified: ALL CHECKS PASSED")
+        elif args.command == "publish" or (args.command == "release" and args.release_command == "publish"):
             published = publisher.publish(_staging_path(data_root, args.release_id))
             _print_json(verify_release(published))
+        elif args.command == "rollback" or (args.command == "release" and args.release_command == "rollback"):
+            rolled_back = publisher.rollback(args.release_id)
+            _print_json(verify_release(rolled_back))
         elif args.command == "index":
             stage_path = _staging_path(data_root, args.release_id)
             retrieval = settings.retrieval

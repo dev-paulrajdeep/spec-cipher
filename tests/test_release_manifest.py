@@ -256,7 +256,7 @@ def test_container_constructs_hybrid_adapters_lazily_without_loading_model_weigh
     service = container.hybrid_retrieval
 
     assert service.__class__.__name__ == "HybridRetrieval"
-    assert service.vector_index.encoder._model is None
+    assert service.vector_index.encoder._inner.model_loaded is False
     assert container._hybrid_retrieval is service
     assert container._serving_decision_engine is None
     try:
@@ -285,7 +285,7 @@ def test_mounted_release_warmup_uses_only_read_only_serving_adapters(tmp_path: P
         assert container._decision_engine is None
         assert container._hybrid_retrieval is not None
         assert container._serving_decision_engine is not None
-        assert container.hybrid_retrieval.vector_index.encoder._model is None
+        assert container.hybrid_retrieval.vector_index.encoder._inner.model_loaded is False
     finally:
         container.close()
 

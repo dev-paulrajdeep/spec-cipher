@@ -11,7 +11,8 @@
 
 ## Project Shape
 
-- `backend/app.py` is the Flask entry point. It serves the static frontend, loads the persisted retrieval bundle at startup, runs intelligence recommendations, and exposes `POST /get_result`.
+- `src/speccipher` is the modular monolith core under SpecCipher 2.0 (domain, config, catalog, retrieval, decision, understanding, explanation, release, services, api, cli).
+- `backend/app.py` is the Flask entry point. It serves the static frontend, mounts the active release via `ApplicationContainer`, runs intelligence recommendations, and exposes both modern `POST /v1/analyze`, `POST /v1/explain` and legacy `POST /get_result`.
 - `retrieval/service.py` is the serving boundary. Application code should use `RetrievalService.from_persisted()` and `.search()` rather than accessing FAISS or embedding objects directly.
 - `intelligence/pipeline/engine.py` owns constraints, reranking, applicability, relationships, evidence, and recommendation construction.
 - `corpus/pipeline.py` and `corpus/models.py` define ingestion, validation, canonical documents, and retrieval-ready chunks.
@@ -27,7 +28,10 @@ Run commands from the repository root with the project interpreter:
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests --disable-warnings --maxfail=1 -p no:cacheprovider
 .\.venv\Scripts\python.exe -m pytest tests/test_retrieval.py -q
-.\.venv\Scripts\python.exe -m compileall -q corpus retrieval intelligence backend tests
+.\.venv\Scripts\python.exe -m compileall -q corpus retrieval intelligence backend tests src
+.\.venv\Scripts\python.exe -m speccipher.cli.manage release verify data\releases\CURRENT
+.\.venv\Scripts\python.exe -m speccipher.cli.manage release rollback
+.\.venv\Scripts\python.exe scripts\build_release.py --input-dir officialBIS --output data/releases/release_bis_core_v2
 .\.venv\Scripts\python.exe scripts\update_corpus.py
 .\.venv\Scripts\python.exe scripts\e2e_smoke.py
 .\.venv\Scripts\python.exe scripts\validate_full_chain.py

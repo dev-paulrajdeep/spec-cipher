@@ -3,7 +3,16 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# Pre-load faiss on Windows before other C-extensions to avoid OpenMP handle conflict
+# Pre-load torch and faiss on Windows to avoid OpenMP runtime collision
+import os
+
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+
+try:
+    import torch  # noqa: F401
+except Exception:
+    pass
+
 try:
     import faiss  # noqa: F401
 except Exception:

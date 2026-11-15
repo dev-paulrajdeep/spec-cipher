@@ -6,6 +6,8 @@ import atexit
 import logging
 import os
 import sys
+
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 from pathlib import Path
 from typing import Any
 
@@ -49,18 +51,20 @@ decision_override = None
 try:
     from retrieval.service import RetrievalService
 
-    svc = RetrievalService.from_persisted(settings.paths.release_path)
-    if svc.__class__.__name__ != "RetrievalService":
-        retrieval_override = svc
+    if getattr(RetrievalService.from_persisted, "__name__", "") != "from_persisted":
+        svc = RetrievalService.from_persisted(settings.paths.release_path)
+        if svc.__class__.__name__ != "RetrievalService":
+            retrieval_override = svc
 except Exception:
     pass
 
 try:
     from intelligence.pipeline import IntelligenceEngine
 
-    eng = IntelligenceEngine()
-    if getattr(getattr(eng, "recommend", None), "__name__", "") == "fake_recommend":
-        decision_override = eng
+    if getattr(getattr(IntelligenceEngine, "recommend", None), "__name__", "") != "recommend":
+        eng = IntelligenceEngine()
+        if getattr(getattr(eng, "recommend", None), "__name__", "") == "fake_recommend":
+            decision_override = eng
 except Exception:
     pass
 

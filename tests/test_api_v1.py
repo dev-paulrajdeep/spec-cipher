@@ -138,7 +138,7 @@ def test_explain_does_not_claim_generation_without_provider() -> None:
     assert response.status_code == 200
     payload = response.get_json()
     assert payload["mode"] == "deterministic"
-    assert "Generative explanation unavailable" in payload["warning"]
+    assert "Generative LLM unavailable" in payload["warning"]
     assert "official-is456.pdf" in payload["explanation"]["summary"]
     assert payload["evidence_chunk_ids"] == ["chunk-verified"]
     assert "Caller supplied evidence" not in payload["explanation"]["summary"]

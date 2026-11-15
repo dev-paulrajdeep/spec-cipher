@@ -93,13 +93,23 @@ Dry-run:
 .\.venv\Scripts\python.exe scripts\update_corpus.py --check
 ```
 
-## Corpus release verification and rollback
+## Corpus release verification, building, and rollback
 
-SpecCipher 2.0 release directories use a separate immutable release contract.
-After a complete release has been staged, verify or publish it with the
-`speccipher` CLI. See [release operations](docs/RELEASES.md) for the commands,
-manifest checks, and the current limitation that release artifact building is
-not yet available through the CLI.
+SpecCipher 2.0 release directories use a separate immutable release contract (`release.json`, `catalog.sqlite`, `chunks.jsonl`, `vectors.faiss`, and `QUALITY.json`).
+Verify, list, or rollback active releases with the `speccipher` CLI:
+
+```powershell
+.\.venv\Scripts\python.exe -m speccipher.cli.manage release verify data\releases\CURRENT
+.\.venv\Scripts\python.exe -m speccipher.cli.manage release rollback
+```
+
+To build a new verified release bundle from authentic BIS source PDFs:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\build_release.py --input-dir officialBIS --output data/releases/release_bis_core_v2
+```
+
+See [release operations](docs/RELEASES.md) for full architecture details and manifest checks.
 
 ## Run the current MVP
 

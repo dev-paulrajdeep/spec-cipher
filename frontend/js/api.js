@@ -68,23 +68,85 @@ class ApiClient {
     }
 
     async analyzeSpecification(userInput) {
-        const url =
-            `${this.baseUrl}${CONFIG.ENDPOINTS.ANALYZE}`;
+        try {
+            return await this.analyzeSpecificationV1(userInput);
+        } catch (error) {
+            console.warn('V1 analyze failed, attempting legacy endpoint fallback:', error);
+            return await this.analyzeSpecificationLegacy(userInput);
+        }
+    }
 
-        const payload = {
-            user_input: userInput
-        };
-
-        return await this._fetchWithTimeout(url, {
+    async analyzeSpecificationV1(userInput) {
+        const url = `${this.baseUrl}${CONFIG.ENDPOINTS.ANALYZE_V1 || '/v1/analyze'}`;
+        const payload = { requirement: userInput };
+        const res = await this._fetchWithTimeout(url, {
             method: 'POST',
-
             headers: {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json'
             },
+            body: JSON.stringify(payload)
+        }, CONFIG.TIMEOUT_MS || 30000);
 
+        if (res && res.result_state) {
+            res.status = 'success';
+            res.user_input = userInput;
+            if (Array.isArray(res.recommendations)) {
+                res.recommendations = res.recommendations.map((r) => {
+                    const primaryEvidence = Array.isArray(r.evidence) && r.evidence.length > 0 ? r.evidence[0] : {};
+                    return {
+                        ...r,
+                        is_code: r.is_code || r.standard_id?.code || r.standard_number,
+                        standard_number: r.standard_number || r.standard_id?.code || r.is_code,
+                        final_score: r.final_score ?? r.relevance ?? r.score,
+                        score: r.score ?? r.final_score ?? r.relevance,
+                        confidence: r.confidence || { level: 'MEDIUM', reasons: [] },
+                        source: {
+                            source_file: primaryEvidence.source_file || 'Verified BIS Corpus',
+                            page_start: primaryEvidence.page_start ?? 1,
+                            page_end: primaryEvidence.page_end ?? 1
+                        },
+                        source_evidence: {
+                            document_title: r.title,
+                            exact_text: primaryEvidence.text || '',
+                            relevance_explanation: 'Standard verified against requirements'
+                        },
+                        explanation_mode: 'pending'
+                    };
+                });
+            }
+        }
+        return res;
+    }
+
+    async analyzeSpecificationLegacy(userInput) {
+        const url = `${this.baseUrl}${CONFIG.ENDPOINTS.ANALYZE}`;
+        const payload = { user_input: userInput };
+        return await this._fetchWithTimeout(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
             body: JSON.stringify(payload)
         });
+    }
+
+    async explainV1(requirement, standardId, evidenceChunkIds = []) {
+        const url = `${this.baseUrl}${CONFIG.ENDPOINTS.EXPLAIN_V1 || '/v1/explain'}`;
+        const payload = {
+            requirement: requirement,
+            standard_id: typeof standardId === 'object' ? standardId?.code : standardId,
+            evidence: evidenceChunkIds
+        };
+        return await this._fetchWithTimeout(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify(payload)
+        }, CONFIG.EXPLAIN_TIMEOUT_MS || 120000);
     }
 }
 

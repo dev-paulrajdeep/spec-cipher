@@ -16,23 +16,26 @@ def app_module():
 
 
 @pytest.mark.parametrize(
-    ("query", "expected_state"),
+    ("query", "expected_state", "expected_standard"),
     (
-        ("general-purpose centrifugal pumps for industrial water service", "no_match"),
-        ("centrifugal pumps", "no_match"),
-        ("induction motors", "no_match"),
-        ("fire safety requirements for a commercial building", "recommendations"),
-        ("quantum satellite launch licensing", "no_match"),
-        ("industrial pumps", "no_match"),
+        ("general-purpose centrifugal pumps for industrial water service", "no_match", None),
+        ("centrifugal pumps", "no_match", None),
+        ("induction motors", "no_match", None),
+        ("quantum satellite launch licensing", "no_match", None),
+        ("industrial pumps", "no_match", None),
+        ("plain and reinforced concrete code of practice", "recommendations", "IS 456"),
+        ("concrete structures for storage of liquids and water tanks", "recommendations", "IS 3370 (Part 1)"),
+        ("integral waterproofing compounds for cement mortar and concrete", "recommendations", "IS 2645"),
     ),
 )
 def test_demo_queries_respect_source_corpus_applicability(
     query: str,
     expected_state: str,
+    expected_standard: str | None,
     app_module,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Only queries aligned with the current officialBIS-derived standard are recommended."""
+    """Only queries aligned with the current officialBIS-derived standards are recommended."""
     monkeypatch.setattr(
         app_module.qwen_reasoner,
         "explain",
@@ -48,4 +51,4 @@ def test_demo_queries_respect_source_corpus_applicability(
         assert "No sufficiently supported" in payload["warnings"][0]
     else:
         assert payload["recommendations"]
-        assert payload["recommendations"][0]["standard_number"] == "SP 7:2026"
+        assert payload["recommendations"][0]["standard_number"] == expected_standard

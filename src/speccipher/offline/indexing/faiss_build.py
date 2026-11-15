@@ -70,16 +70,7 @@ def build_dense_payloads(
         import numpy as np
     except ImportError as exc:
         raise RuntimeError("NumPy is required to build the FAISS vector payload") from exc
-    if faiss_module is None:
-        try:
-            import faiss as faiss_module
-        except ImportError as exc:
-            raise RuntimeError("FAISS is required to build the vector payload") from exc
-
-    index = faiss_module.IndexFlatIP(dimension)
-    if not rows:
-        return _write_payloads(index, chunk_ids, vector_target, ids_target, faiss_module)
-
+    all_vectors = np.empty((len(rows), dimension), dtype=np.float32)
     for start in range(0, len(rows), batch_size):
         batch_texts = texts[start : start + batch_size]
         try:
@@ -97,7 +88,20 @@ def build_dense_payloads(
         norms = np.linalg.norm(vectors, axis=1)
         if not all(math.isclose(float(norm), 1.0, rel_tol=1e-3, abs_tol=1e-3) for norm in norms):
             raise FaissBuildError(f"Encoder returned non-unit vectors at chunk batch {start}")
-        index.add(vectors)
+        all_vectors[start : start + len(batch_texts)] = vectors
+        import gc
+        gc.collect()
+
+    # Defer FAISS import and index creation until after all embeddings are computed.
+    # This prevents OpenMP / MKL runtime conflicts between PyTorch and FAISS on Windows.
+    if faiss_module is None:
+        try:
+            import faiss as faiss_module
+        except ImportError as exc:
+            raise RuntimeError("FAISS is required to build the vector payload") from exc
+
+    index = faiss_module.IndexFlatIP(dimension)
+    index.add(all_vectors)
 
     return _write_payloads(index, chunk_ids, vector_target, ids_target, faiss_module)
 
