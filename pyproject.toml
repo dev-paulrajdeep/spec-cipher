@@ -7,8 +7,10 @@ name = "speccipher"
 version = "2.0.0"
 description = "Standards intelligence and recommendation engine with two-plane architecture and pure domain kernel"
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.11"
 classifiers = [
+    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",

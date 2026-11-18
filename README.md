@@ -813,7 +813,7 @@ of the Bureau of Indian Standards (BIS).**
 
 ## License
 
-No open-source license has been selected at this stage.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ------------------------------------------------------------------------
 
