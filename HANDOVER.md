@@ -1,5 +1,8 @@
 # Retrieval Layer Handover
 
+> [!NOTE]
+> **Historical Archive Notice**: This document records the Phase 0 historical retrieval handover. The retrieval architecture has since evolved into the SpecCipher 2.0 modular monolith with hybrid BGE-M3 + FTS5 retrieval, immutable release management, and container composition. For current specifications, consult [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [RETRIEVAL.md](RETRIEVAL.md), and [API.md](API.md).
+
 ## Status
 
 The retrieval layer is complete as a corpus-to-candidate boundary. It loads

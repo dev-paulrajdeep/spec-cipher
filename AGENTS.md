@@ -65,12 +65,16 @@ Run commands from the repository root with the project interpreter:
 
 Link to the authoritative document instead of copying its contract:
 
-- [README.md](README.md): product overview and workflow.
+- [README.md](README.md): product overview, quickstart, and workflow.
+- [docs/index.md](docs/index.md): comprehensive documentation sitemap and index.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): 7-layer modular monolith, two-plane separation, and layer contracts.
+- [docs/adr/README.md](docs/adr/README.md): architectural decision records (ADR-0001 through ADR-0010).
+- [API.md](API.md): frontend/backend request and response contract, `/v1` endpoints, and Problem Details.
 - [CORPUS.md](CORPUS.md): corpus schema, ingestion, OCR, and chunking.
 - [RETRIEVAL.md](RETRIEVAL.md): retrieval semantics, persistence, and model requirements.
 - [INTELLIGENCE.md](INTELLIGENCE.md): recommendation pipeline and score semantics.
-- [API.md](API.md): frontend/backend request and response contract.
-- [HANDOVER.md](HANDOVER.md): retrieval integration contract and verified operational commands.
-- [STRESS_TEST_REPORT.md](STRESS_TEST_REPORT.md): adversarial findings and historical validation; verify claims against current code.
+- [docs/RELEASES.md](docs/RELEASES.md): corpus release operations, verification, and rollback.
+- [HANDOVER.md](HANDOVER.md): retrieval integration contract and verified operational commands (historical).
+- [STRESS_TEST_REPORT.md](STRESS_TEST_REPORT.md): adversarial findings and historical validation (historical).
 
 Generated validation assets belong under `.tmp/` and are workspace state, not source prerequisites.

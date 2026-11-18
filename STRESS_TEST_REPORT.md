@@ -1,5 +1,8 @@
 # SpecCipher Retrieval Stress Test
 
+> [!NOTE]
+> **Historical Archive Notice**: This report documents adversarial stress tests conducted during the Phase 0 baseline. Gaps cited below (such as early SQLite `LIKE` search and single-document testing) were historical integration milestones and have been superseded by the SpecCipher 2.0 modular monolith with hybrid BGE-M3 + FTS5 retrieval, immutable release management, and container composition. For current specifications, consult [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/RELEASES.md](docs/RELEASES.md).
+
 ## Executive Verdict
 
 **PASS WITH ISSUES**
