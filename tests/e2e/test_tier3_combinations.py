@@ -239,10 +239,18 @@ def test_t3_pair_11_dense_search_and_confidence_thresholding():
 
 def test_t3_pair_12_tender_upload_and_feature_extraction(client):
     """E2E-T3-PAIR-12: Tender Upload + Feature Extraction (R1/R5 + R4)."""
-    fake_pdf_stream = io.BytesIO(b"%PDF-1.4 Mock Tender Document Header and Clauses")
+    pymupdf = pytest.importorskip("pymupdf")
+    with pymupdf.open() as pdf:
+        for index in range(7):
+            page = pdf.new_page()
+            if index != 5:
+                page.insert_text((40, 50), QUERY_WIND_EFFECTS)
+        pdf.set_metadata({"subject": "A" * 20_000})
+        tender_stream = io.BytesIO(pdf.tobytes())
+    assert tender_stream.getbuffer().nbytes > 16 * 1024
     res = client.post(
         "/v1/analyze/document",
-        data={"file": (fake_pdf_stream, "tender_spec.pdf")},
+        data={"file": (tender_stream, "tender_spec.pdf")},
         content_type="multipart/form-data",
         headers={"X-Document-Page-Count": "12"},
     )
@@ -251,3 +259,44 @@ def test_t3_pair_12_tender_upload_and_feature_extraction(client):
     assert "request_id" in data
     assert "extracted_requirements" in data
     assert data["status"] == "processed"
+    assert data["page_count"] == 7
+    assert data["pages_without_text"] == [6]
+    assert data["paragraphs_analyzed"] == 6
+    last = data["clauses"][-1]
+    assert last["tender_page"] == 7
+    assert last["matched_standards"]
+    assert last["recommendations"][0]["evidence"][0]["absolute_page_start"] > 0
+
+
+def test_tender_rejects_malformed_pdf(client):
+    response = client.post(
+        "/v1/analyze/document", data={"file": (io.BytesIO(b"%PDF-1.4 invalid"), "tender.pdf")}
+    )
+    assert response.status_code == 422
+    assert response.is_json
+
+
+def test_tender_json_analyzes_paragraphs_beyond_five(client):
+    response = client.post(
+        "/v1/analyze/document", json={"document_text": "\r\n\r\n".join([QUERY_WIND_EFFECTS] * 6)}
+    )
+    assert response.status_code == 200
+    assert response.get_json()["paragraphs_analyzed"] == 6
+
+
+def test_tender_rejects_an_image_only_pdf_with_ocr_guidance(client):
+    pymupdf = pytest.importorskip("pymupdf")
+    with pymupdf.open() as pdf:
+        pdf.new_page().draw_rect((20, 20, 100, 100))
+        stream = io.BytesIO(pdf.tobytes())
+    response = client.post("/v1/analyze/document", data={"file": (stream, "scan.pdf")})
+    assert response.status_code == 422
+    assert "OCR" in response.get_json()["detail"]
+
+
+def test_tender_rejects_excess_clauses_without_returning_partial_analysis(client):
+    response = client.post(
+        "/v1/analyze/document", json={"document_text": "\n\n".join(["Concrete"] * 101)}
+    )
+    assert response.status_code == 413
+    assert "100 clauses" in response.get_json()["detail"]

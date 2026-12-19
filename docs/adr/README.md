@@ -18,6 +18,9 @@ This directory documents the key architectural decisions shaping **SpecCipher 2.
 | **[ADR-0008](ADR-0008-optional-fail-open-explanation.md)** | Optional Fail-Open Explanations | Accepted | LLM Reasoning | Decoupled generative explanation (Ollama / Qwen) so service failures fallback to deterministic summaries without mutating recommendations. |
 | **[ADR-0009](ADR-0009-versioned-api-and-backward-compatibility.md)** | Versioned API & Backward Compatibility | Accepted | HTTP Delivery | Introduced `/v1/analyze`, `/v1/explain`, and RFC 7807 problem details while retaining legacy `/get_result` for the static UI. |
 | **[ADR-0010](ADR-0010-profile-driven-ingestion.md)** | Profile-Driven Ingestion | Accepted | Corpus Pipeline | Implemented extensible TOML profile-driven ingestion for multi-format sources independent of the standards serving index. |
+| **[ADR-0011](ADR-0011-tender-analysis-and-corpus-review.md)** | Tender Analysis and Corpus Review | Accepted | API and Corpus | Use page-aware bounded extraction, shared recommendations and explicit reporting of corpus assessment status. |
+| **[ADR-0012](ADR-0012-civil-ranking.md)** | Civil Ranking | Accepted | Retrieval and Decision | Preserve document diversity and separate title credit from evidence admission. |
+| **[ADR-0013](ADR-0013-local-tender-workspace.md)** | Local Tender Workspace | Accepted | API and Workspace | Save page and clause progress independently of the browser request. |
 
 ---
 

@@ -33,11 +33,36 @@ SpecCipher mounts an immutable, verified corpus release (default: `data/releases
 ```
 
 ### 2. Launch the Application
-Start the Flask backend and static client:
+On Windows, open `Start-SpecCipher.cmd` from the checkout. The launcher
+verifies the release, starts the local server and opens the browser. It uses
+the locally cached embedding model. Close the server with Ctrl+C.
+
+To mount a staged candidate on a separate port:
+```powershell
+.\Start-SpecCipher.cmd --release .tmp/bis-next-20261213/releases/CURRENT --port 5082 --device cpu
+```
+
+For development, start Flask directly:
 ```powershell
 .\.venv\Scripts\python.exe backend\app.py
 ```
 Open **[http://localhost:5000](http://localhost:5000)** in your browser.
+
+### Local tender workspace
+
+Open **Tender workspace** in the navigation to upload a PDF and return to
+saved jobs. Set `SPEC_CIPHER_TESSDATA` to a local folder with
+`eng.traineddata` and `hin.traineddata` before launching. The workflow uses
+the existing PyMuPDF build extra. Hindi translation uses the local Ollama
+model `qwen3:4b-instruct-2507-q4_K_M` by default. Set
+`SPEC_CIPHER_TENDER_TRANSLATION_MODEL` to select another already installed
+model.
+
+The Windows workspace defaults to `%LOCALAPPDATA%\SpecCipher\Workspace`.
+Set `SPEC_CIPHER_TENDER_WORKSPACE` to choose another local directory. Jobs
+save at the end of each page and clause. Reopening the workspace after a
+restart resumes jobs that were running. Paused jobs require **Resume**.
+Use the same corpus release to continue a saved job.
 
 ### 3. Run Automated Tests
 ```powershell

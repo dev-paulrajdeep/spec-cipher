@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from speccipher.application.use_cases.hybrid_retrieval import (
     HybridRetrieval,
+    decision_candidates,
     fuse_ranked_candidates,
 )
 from speccipher.domain.candidates import Candidate
@@ -90,6 +93,26 @@ class _VectorIndex:
 
 class _LexicalIndex(_VectorIndex):
     pass
+
+
+def test_decision_pool_keeps_a_specialist_beyond_repeated_handbook_hits() -> None:
+    hits = [_candidate(str(i), lexical=-100 + i) for i in range(80)]
+    hits[-1] = replace(hits[-1], chunk=replace(hits[-1].chunk, logical_doc_id="specialist"))
+    retrieval = HybridRetrieval(_VectorIndex([]), _LexicalIndex(hits))
+    result = decision_candidates(retrieval, "detailing")
+    assert [h.chunk.chunk_id for h in result] == [str(i) for i in range(49)] + ["79"]
+    assert result[-1].rrf_score == pytest.approx(1 / 140)
+
+
+def test_deep_lexical_match_does_not_rescore_primary_dense_result() -> None:
+    dense = _candidate("dense", dense=0.9)
+    lexical = [_candidate(str(i), lexical=-100 + i) for i in range(50)]
+    lexical.append(_candidate("dense", lexical=-1.0))
+    retrieval = HybridRetrieval(_VectorIndex([dense]), _LexicalIndex(lexical))
+    hits = decision_candidates(retrieval, "concrete cover")
+    match = next(hit for hit in hits if hit.chunk.chunk_id == "dense")
+    assert match.rrf_score == pytest.approx(1 / 61)
+    assert match.lexical_score is None
 
 
 def test_hybrid_use_case_queries_each_port_and_fuses_results() -> None:

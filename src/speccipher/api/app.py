@@ -11,15 +11,131 @@ from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
 
-from flask import Flask, current_app, g, jsonify, make_response, request, send_from_directory
+from flask import (
+    Flask,
+    Request,
+    current_app,
+    g,
+    jsonify,
+    make_response,
+    request,
+    send_from_directory,
+)
 
 from speccipher.api.errors import register_error_handlers
 from speccipher.api.middleware import register_middleware
+from speccipher.api.tender import (
+    MAX_UPLOAD_BYTES,
+    TenderInputError,
+    tender_from_pdf,
+    tender_from_text,
+)
+from speccipher.api.tender_pages import MAX_JOB_BYTES
+from speccipher.api.tender_routes import tender_routes
+from speccipher.application.use_cases.hybrid_retrieval import decision_candidates
+from speccipher.decision.engine import Decision
 from speccipher.domain.requirements import Requirement
 from speccipher.services.container import ApplicationContainer
 
 logger = logging.getLogger("speccipher.api")
 _CONDITION_RE = re.compile(r"\b\d+(?:\.\d+)?\s*(?:kg\s*/\s*m3|mm|cm|m|kpa|mpa|pa|°c|hours?|days?)\b", re.I)
+
+
+class SpecCipherRequest(Request):
+    @property
+    def max_content_length(self) -> int | None:
+        if self.endpoint == "tender_workspace.upload" and self.mimetype == "multipart/form-data":
+            return MAX_JOB_BYTES + 64 * 1024
+        if self.endpoint == "analyze_document_v1" and self.mimetype == "multipart/form-data":
+            # A small allowance covers the multipart envelope around the bounded file.
+            return MAX_UPLOAD_BYTES + 64 * 1024
+        return super().max_content_length
+
+
+def _recommendations(
+    c: ApplicationContainer, decisions: tuple[Decision, ...], limit: int
+) -> list[dict[str, Any]]:
+    recommendations = []
+    for rank_idx, decision in enumerate(decisions[:limit], start=1):
+        code = decision.standard_code
+        metadata = c.catalog.get_standard_by_code(code)
+        if metadata is None:
+            continue
+        related_standards = []
+        for relationship in c.catalog.get_relationships(code):
+            target_code = relationship["target_code"]
+            target_meta = c.catalog.get_standard_by_code(target_code)
+            target_is_stub = bool(target_meta.get("is_stub", 0)) if target_meta else True
+            related = {
+                "standard_id": target_code,
+                "relationship_type": relationship["relationship_type"],
+                "is_stub": target_is_stub,
+            }
+            if target_is_stub:
+                related["warning"] = (
+                    f"Referenced standard {target_code} is not present in local corpus (StandardStub)"
+                )
+            related_standards.append(related)
+
+        best = decision.candidates[0]
+        score_breakdown = {
+            "dense_similarity": best.dense_score,
+            "lexical_bm25": best.lexical_score,
+            "rrf": best.rrf_score,
+            "rerank": decision.rerank_score,
+            "rerank_raw": decision.rerank_raw_score,
+            "reranker": decision.reranker_strategy,
+            "applicability": decision.applicability.overall,
+        }
+        recommendations.append(
+            {
+                "standard_id": {
+                    "code": code,
+                    "family": metadata.get("family"),
+                    "number": metadata.get("number"),
+                    "year": metadata.get("year"),
+                },
+                "title": decision.title,
+                "rank": rank_idx,
+                "role": "primary",
+                "relevance": best.rrf_score,
+                "confidence": {
+                    "level": decision.confidence_level,
+                    "reasons": list(decision.reason_codes),
+                },
+                "score_breakdown": score_breakdown,
+                "evidence": [
+                    {
+                        "chunk_id": item.chunk.chunk_id,
+                        "source_file": item.chunk.source_file_id,
+                        "absolute_page_start": item.chunk.absolute_page_start,
+                        "absolute_page_end": item.chunk.absolute_page_end,
+                        "section_number": item.chunk.section_number,
+                        "section_title": item.chunk.section_title,
+                        "text": item.chunk.text,
+                        "dense_similarity": item.dense_score,
+                        "lexical_bm25": item.lexical_score,
+                        "rrf_score": item.rrf_score,
+                        "rerank_score": item.rerank_score,
+                    }
+                    for item in decision.candidates
+                ],
+                "applicability": {
+                    "product": decision.applicability.product,
+                    "material": decision.applicability.material,
+                    "application": decision.applicability.application,
+                    "scope": decision.applicability.scope,
+                    "requirement": decision.applicability.requirement,
+                    "overall": decision.applicability.overall,
+                },
+                "related_standards": related_standards,
+                "is_stub": False,
+                "status": metadata.get("status"),
+                "warnings": list(decision.warnings),
+            }
+        )
+
+    return recommendations
 
 
 def _requirement_understanding(text: str) -> dict[str, Any]:
@@ -275,6 +391,7 @@ def create_app(
     - Strict adherence to public HTTP contracts and security headers.
     """
     app = Flask(__name__)
+    app.request_class = SpecCipherRequest
     resolved_container = container or ApplicationContainer()
     app.config["CONTAINER"] = resolved_container
     app.config["container"] = resolved_container  # backwards compatibility alias
@@ -285,6 +402,18 @@ def create_app(
 
     register_middleware(app, resolved_container)
     register_error_handlers(app)
+
+    def tender_release_id() -> str:
+        if not resolved_container.is_mounted:
+            raise TenderInputError("Mount a verified corpus release first.", 503)
+        return str(resolved_container.manifest["release_id"])
+
+    def analyze_tender_clause(text: str) -> list[dict[str, Any]]:
+        candidates = decision_candidates(resolved_container.hybrid_retrieval, text)
+        run = resolved_container.serving_decision_engine.analyze(text, candidates)
+        return _recommendations(resolved_container, run.decisions, 3)
+
+    app.register_blueprint(tender_routes(tender_release_id, analyze_tender_clause))
 
     frontend_dir = resolved_container.settings.paths.frontend_dir
 
@@ -431,8 +560,8 @@ def create_app(
             )
 
         try:
-            fused = c.hybrid_retrieval.retrieve(req_text, limit=50)
-            decision_run = c.serving_decision_engine.analyze(req_text, fused[:50])
+            fused = decision_candidates(c.hybrid_retrieval, req_text)
+            decision_run = c.serving_decision_engine.analyze(req_text, fused)
             decisions = decision_run.decisions
         except Exception:
             logger.exception("Requirement analysis failed")
@@ -442,86 +571,7 @@ def create_app(
                 "Hybrid retrieval or decision evaluation could not complete; inspect server logs",
             )
 
-        recommendations = []
-        for rank_idx, decision in enumerate(decisions[:top_k], start=1):
-            code = decision.standard_code
-            metadata = c.catalog.get_standard_by_code(code)
-            if metadata is None:
-                continue
-            related_standards = []
-            for relationship in c.catalog.get_relationships(code):
-                target_code = relationship["target_code"]
-                target_meta = c.catalog.get_standard_by_code(target_code)
-                target_is_stub = bool(target_meta.get("is_stub", 0)) if target_meta else True
-                related = {
-                    "standard_id": target_code,
-                    "relationship_type": relationship["relationship_type"],
-                    "is_stub": target_is_stub,
-                }
-                if target_is_stub:
-                    related["warning"] = (
-                        f"Referenced standard {target_code} is not present in local corpus (StandardStub)"
-                    )
-                related_standards.append(related)
-
-            best = decision.candidates[0]
-            score_breakdown = {
-                "dense_similarity": best.dense_score,
-                "lexical_bm25": best.lexical_score,
-                "rrf": best.rrf_score,
-                "rerank": decision.rerank_score,
-                "rerank_raw": decision.rerank_raw_score,
-                "reranker": decision.reranker_strategy,
-                "applicability": decision.applicability.overall,
-            }
-            recommendations.append(
-                {
-                    "standard_id": {
-                        "code": code,
-                        "family": metadata.get("family"),
-                        "number": metadata.get("number"),
-                        "year": metadata.get("year"),
-                    },
-                    "title": decision.title,
-                    "rank": rank_idx,
-                    "role": "primary",
-                    "relevance": best.rrf_score,
-                    "confidence": {
-                        "level": decision.confidence_level,
-                        "reasons": list(decision.reason_codes),
-                    },
-                    "score_breakdown": score_breakdown,
-                    "evidence": [
-                        {
-                            "chunk_id": item.chunk.chunk_id,
-                            "source_file": item.chunk.source_file_id,
-                            "absolute_page_start": item.chunk.absolute_page_start,
-                            "absolute_page_end": item.chunk.absolute_page_end,
-                            "section_number": item.chunk.section_number,
-                            "section_title": item.chunk.section_title,
-                            "text": item.chunk.text,
-                            "dense_similarity": item.dense_score,
-                            "lexical_bm25": item.lexical_score,
-                            "rrf_score": item.rrf_score,
-                            "rerank_score": item.rerank_score,
-                        }
-                        for item in decision.candidates
-                    ],
-                    "applicability": {
-                        "product": decision.applicability.product,
-                        "material": decision.applicability.material,
-                        "application": decision.applicability.application,
-                        "scope": decision.applicability.scope,
-                        "requirement": decision.applicability.requirement,
-                        "overall": decision.applicability.overall,
-                    },
-                    "related_standards": related_standards,
-                    "is_stub": False,
-                    "status": metadata.get("status"),
-                    "warnings": list(decision.warnings),
-                }
-            )
-
+        recommendations = _recommendations(c, decisions, top_k)
         result_state = "recommendations" if recommendations else "no_match"
         warnings = []
         if result_state == "no_match":
@@ -587,9 +637,9 @@ def create_app(
                 chunk_ids.append(chunk_id)
 
         try:
-            fused_candidates = c.hybrid_retrieval.retrieve(requirement.strip(), limit=50)
+            fused_candidates = decision_candidates(c.hybrid_retrieval, requirement.strip())
             decision_run = c.serving_decision_engine.analyze(
-                requirement.strip(), fused_candidates[:50]
+                requirement.strip(), fused_candidates
             )
         except Exception:
             logger.exception("v1 explanation could not revalidate the finalized recommendation")
@@ -732,35 +782,60 @@ def create_app(
         if not c.is_mounted and c._catalog is None:
             return _problem_details("Service Unavailable", 503, "Corpus release not mounted")
 
-        doc_text = ""
-        if "file" in request.files:
-            uploaded_file = request.files["file"]
-            raw_bytes = uploaded_file.read()
-            try:
-                doc_text = raw_bytes.decode("utf-8", errors="ignore")
-            except Exception:
-                doc_text = str(raw_bytes)
-        else:
-            body = request.get_json(silent=True) or {}
-            doc_text = body.get("document_text", "")
-        if not doc_text:
-            return _problem_details(
-                "Invalid Request", 400, "document_text or file upload is required and must not be empty"
-            )
+        try:
+            if request.mimetype == "multipart/form-data":
+                uploads = request.files.getlist("file")
+                if len(uploads) != 1 or not uploads[0].filename:
+                    raise TenderInputError("Provide one file in the file field.", 400)
+                upload = uploads[0]
+                raw = upload.read(MAX_UPLOAD_BYTES + 1)
+                if len(raw) > MAX_UPLOAD_BYTES:
+                    raise TenderInputError("File exceeds the 10 MiB upload limit.", 413)
+                if upload.filename.lower().endswith(".txt") and b"%PDF-" not in raw[:1024]:
+                    try:
+                        tender = tender_from_text(raw.decode("utf-8-sig"))
+                    except UnicodeDecodeError as error:
+                        raise TenderInputError("Text files must be UTF-8.") from error
+                else:
+                    tender = tender_from_pdf(raw)
+            elif request.is_json:
+                body = request.get_json(silent=True)
+                if not isinstance(body, dict) or not isinstance(body.get("document_text"), str):
+                    raise TenderInputError("Provide document_text as a JSON string.", 400)
+                tender = tender_from_text(body["document_text"])
+            else:
+                raise TenderInputError("Use JSON or multipart/form-data.", 415)
+        except TenderInputError as error:
+            titles = {
+                400: "Invalid Request",
+                413: "Payload Too Large",
+                415: "Unsupported Media Type",
+                422: "Unprocessable Document",
+                503: "PDF Analysis Unavailable",
+            }
+            return _problem_details(titles[error.status], error.status, str(error))
 
-        paragraphs = [p.strip() for p in doc_text.split("\n\n") if p.strip()]
         analyses = []
-        for p in paragraphs[:5]:
-            fts = c.catalog.search_fts(p, limit=3)
-            analyses.append(
-                {
-                    "clause_text": p[:100],
-                    "matched_standards": [
-                        f["standard_code"]
-                        for f in fts
-                        if not c.catalog.get_standard_by_code(f["standard_code"]).get("is_stub", 0)
-                    ],
-                }
+        cached: dict[str, list[dict[str, Any]]] = {}
+        try:
+            for clause in tender.clauses:
+                if clause.text not in cached:
+                    fused = decision_candidates(c.hybrid_retrieval, clause.text)
+                    decision_run = c.serving_decision_engine.analyze(clause.text, fused)
+                    cached[clause.text] = _recommendations(c, decision_run.decisions, 3)
+                recommendations = cached[clause.text]
+                analyses.append(
+                    {
+                        "clause_text": clause.text,
+                        "tender_page": clause.page,
+                        "matched_standards": [item["standard_id"]["code"] for item in recommendations],
+                        "recommendations": recommendations,
+                    }
+                )
+        except Exception:
+            logger.exception("Tender recommendation analysis failed")
+            return _problem_details(
+                "Analysis Unavailable", 503, "Hybrid retrieval or decision evaluation could not complete."
             )
 
         return jsonify(
@@ -768,6 +843,8 @@ def create_app(
                 "status": "processed",
                 "request_id": getattr(g, "request_id", None) or request.headers.get("X-Request-ID") or str(uuid.uuid4()),
                 "paragraphs_analyzed": len(analyses),
+                "page_count": tender.page_count,
+                "pages_without_text": tender.pages_without_text,
                 "clauses": analyses,
                 "extracted_requirements": analyses,
             }

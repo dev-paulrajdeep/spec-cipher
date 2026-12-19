@@ -1,0 +1,36 @@
+version = 1
+
+[corpus]
+id = "bis-review"
+
+[source]
+root = "../../officialBIS"
+include = ["**/*.pdf"]
+exclude = ["**/~$*"]
+
+[output]
+root = "../../.tmp/bis-review"
+
+[limits]
+max_file_bytes = 52428800
+max_content_units = 20000
+
+[formats.".pdf"]
+adapter = "pymupdf"
+media_type = "application/pdf"
+
+[formats.".pdf".options]
+extract_tables = false
+sparse_text_threshold = 20
+
+[metadata]
+rules = []
+
+[identifiers]
+rules = []
+
+[chunking]
+adapter = "paragraph_chars"
+version = "1.0"
+max_chars = 1200
+overlap_chars = 120

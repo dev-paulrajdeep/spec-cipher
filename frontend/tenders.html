@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tender workspace · SpecCipher</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/tenders.css">
+    <script src="/js/tenders.js" defer></script>
+</head>
+<body>
+<main class="tender-workspace">
+    <a href="/">← SpecCipher</a>
+    <h1>Tender workspace</h1>
+    <p>Process tender PDFs locally and review flagged clauses against their source pages.</p>
+    <form id="tender-upload">
+        <label for="tender-file">Tender PDF</label>
+        <input id="tender-file" type="file" accept=".pdf,application/pdf" required>
+        <button type="submit">Start analysis</button>
+        <small>Up to 500 pages and 100 MB</small>
+    </form>
+    <p id="tender-error" role="alert" hidden></p>
+    <label for="tender-sessions">Saved tenders</label>
+    <select id="tender-sessions"><option value="">Select a tender</option></select>
+    <section id="tender-job" hidden>
+        <h2 id="tender-name"></h2>
+        <p id="tender-state" role="status"></p>
+        <progress id="tender-progress" aria-label="PDF pages extracted"></progress>
+        <button type="button" id="tender-control">Pause after current step</button>
+        <div class="tender-paging">
+            <button type="button" id="tender-prev">Previous</button>
+            <label for="tender-page">PDF page</label>
+            <input type="number" id="tender-page" min="1" value="1">
+            <button type="button" id="tender-next">Next</button>
+        </div>
+        <div class="tender-columns">
+            <figure>
+                <figcaption>Original PDF page</figcaption>
+                <img id="tender-preview" alt="">
+            </figure>
+            <div>
+                <p id="tender-page-warning" hidden></p>
+                <div id="tender-clauses"></div>
+            </div>
+        </div>
+    </section>
+</main>
+</body>
+</html>

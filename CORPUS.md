@@ -21,6 +21,9 @@ document.
 
 ## Profile-driven local ingestion
 
+For a text-only review of local `officialBIS/` PDFs, see the
+[BIS source register and readiness checks](docs/reports/2026-12-13-bis-readiness.md).
+
 Use the profile-driven command when the corpus is not the existing standards
 corpus, or when you want ingestion output without building retrieval indexes.
 It accepts configured local formats and writes generic canonical document and

@@ -71,6 +71,9 @@ class ApiClient {
         try {
             return await this.analyzeSpecificationV1(userInput);
         } catch (error) {
+            if (![404, 405].includes(error.status)) {
+                throw error;
+            }
             console.warn('V1 analyze failed, attempting legacy endpoint fallback:', error);
             return await this.analyzeSpecificationLegacy(userInput);
         }
@@ -86,7 +89,7 @@ class ApiClient {
                 'Accept': 'application/json'
             },
             body: JSON.stringify(payload)
-        }, CONFIG.TIMEOUT_MS || 30000);
+        }, CONFIG.ANALYZE_TIMEOUT_MS || 90000);
 
         if (res && res.result_state) {
             res.status = 'success';
@@ -102,9 +105,9 @@ class ApiClient {
                         score: r.score ?? r.final_score ?? r.relevance,
                         confidence: r.confidence || { level: 'MEDIUM', reasons: [] },
                         source: {
-                            source_file: primaryEvidence.source_file || 'Verified BIS Corpus',
-                            page_start: primaryEvidence.page_start ?? 1,
-                            page_end: primaryEvidence.page_end ?? 1
+                            source_file: primaryEvidence.source_file || null,
+                            page_start: primaryEvidence.absolute_page_start ?? primaryEvidence.page_start ?? null,
+                            page_end: primaryEvidence.absolute_page_end ?? primaryEvidence.page_end ?? null
                         },
                         source_evidence: {
                             document_title: r.title,

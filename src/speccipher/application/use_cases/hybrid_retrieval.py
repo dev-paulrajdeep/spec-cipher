@@ -12,6 +12,41 @@ from speccipher.domain.candidates import Candidate
 DEFAULT_RRF_K = 60
 
 
+def decision_candidates(retrieval: HybridRetrieval, query: str) -> tuple[Candidate, ...]:
+    """Keep strong RRF hits while reserving space for documents crowded out by repeats."""
+    budget = 50
+    if not isinstance(retrieval, HybridRetrieval):
+        # Injected retrievers expose only the original retrieval port.
+        return tuple(retrieval.retrieve(query, limit=budget)[:budget])
+    dense = retrieval.vector_index.search(query, budget)
+    lexical = retrieval.lexical_index.search(query, 2 * budget)
+    primary = fuse_ranked_candidates(dense, lexical[:budget], k=retrieval.rrf_k)
+    # Deeper lexical matches must not change the RRF scores of the primary pool.
+    seen_docs = {hit.chunk.logical_doc_id for hit in primary}
+    reserve = tuple(
+        replace(hit, rrf_score=1.0 / (retrieval.rrf_k + rank))
+        for rank, hit in _prepare_ranked_list(lexical, score_field="lexical_score")
+        if rank > budget and hit.chunk.logical_doc_id not in seen_docs
+    )
+    hits = primary + reserve
+    if len(hits) <= budget:
+        return tuple(hits)
+
+    selected = set(range(budget // 2))
+    seen = {hits[i].chunk.logical_doc_id for i in selected}
+    for i, hit in enumerate(hits):
+        if hit.chunk.logical_doc_id not in seen:
+            seen.add(hit.chunk.logical_doc_id)
+            selected.add(i)
+            if len(selected) == budget:
+                break
+    for i in range(budget):
+        if len(selected) == budget:
+            break
+        selected.add(i)
+    return tuple(hits[i] for i in sorted(selected))
+
+
 def _validate_limit(name: str, value: int) -> None:
     if not isinstance(value, int) or isinstance(value, bool) or value < 1:
         raise ValueError(f"{name} must be a positive integer")

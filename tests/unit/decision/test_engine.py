@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 from speccipher.decision.engine import DecisionEngine
 from speccipher.domain.candidates import Candidate
 from speccipher.domain.identity import StandardId
@@ -136,6 +138,37 @@ def test_single_rerank_orders_evidence_after_fusion() -> None:
     )
 
     assert decisions[0].candidates[0].chunk.chunk_id == "rerank-first"
+
+
+def test_specialist_title_outweighs_short_heading_only_after_evidence_admission() -> None:
+    class CivilCatalog(Catalog):
+        def get_standard_by_code(self, code: str):
+            title = "Design loads for buildings and structures, wind loads"
+            if code.startswith("SP"):
+                title = "National Building Construction Standards"
+            return {**super().get_standard_by_code(code), "title": title}
+
+        def get_scope_text(self, standard_code: str):
+            return {"scope": "wind in buildings" if standard_code.startswith("SP") else "1 SCOPE"}
+
+    def hit(code: str, text: str) -> Candidate:
+        candidate = _candidate(code, text=text)
+        return replace(candidate, chunk=replace(candidate.chunk, standard_id=StandardId.parse(code)))
+
+    overview = hit("SP 7:2026", "Wind pressures and forces on buildings and structures")
+    wind = hit(
+        "IS 875 (Part 3):2015",
+        "This standard specifies wind loads and their effects on buildings and structures "
+        "including the determination of pressure coefficients for roof surfaces.",
+    )
+    query = "Wind loads on buildings and structures"
+    engine = DecisionEngine(CivilCatalog())
+    first, second = engine.decide(query, (overview, wind))
+    assert first.standard_code == "IS 875 (Part 3):2015"
+    assert first.final_score > second.final_score
+    assert first.rerank_score < second.rerank_score
+    unrelated = hit(first.standard_code, "Dimensions of bolts")
+    assert engine.decide(query, (unrelated,)) == ()
 
 
 def test_explicit_standard_identity_restricts_candidates_to_requested_version() -> None:

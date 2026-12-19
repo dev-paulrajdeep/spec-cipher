@@ -178,13 +178,51 @@ Requests an on-demand, fail-open explanation for a specific standard and evidenc
 
 ---
 
+### Local tender jobs
+
+These routes serve the loopback-only browser workspace. Upload one PDF as
+the `file` field to `POST /v1/tenders`. The maximum is 100,000,000 bytes
+and 500 pages. A successful upload returns 202 with the workspace job ID.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /v1/tenders` | Lists local saved jobs and starts recovery of interrupted work. |
+| `GET /v1/tenders/{id}` | Reports the corpus release, processing stage, last saved page, counts and page warnings. `pause_pending` indicates that a requested pause is waiting for the local worker to finish its current step. |
+| `GET /v1/tenders/{id}/pages/{page}` | Returns saved clauses, OCR provenance, review state and recommendations for a physical PDF page. |
+| `GET /v1/tenders/{id}/pages/{page}/preview` | Returns a PNG of the original page. |
+| `POST /v1/tenders/{id}/control` | Takes an `action` of `pause` or `resume`. Pause takes effect after the current step. |
+| `POST /v1/tenders/{id}/clauses/{clause_id}/approve` | Saves the user-confirmed or corrected `text` and queues it for analysis. |
+
+PDF pages and clause results checkpoint independently. The original
+extracted text, recommended standards and corrected text remain available
+after a restart. PyMuPDF does not expose OCR confidence through the
+extraction interface used here, so OCR text requires review. Numbered
+bilingual pairs are checked for differences in values, units, grade and
+negation. Matching signatures still require review for paired clauses
+because the check cannot establish semantic equivalence.
+
 ### `POST /v1/analyze/document`
-Extracts and analyzes clauses from a complete procurement specification, tender document, or RFQ.
+Extracts clauses from a procurement specification, tender document, or RFQ and
+uses the same hybrid retrieval and decision engine as `POST /v1/analyze`.
 
 #### Request
 Accepts either:
-- **`multipart/form-data`**: File upload via form key `file`.
+- **`multipart/form-data`**: One searchable PDF or UTF-8 `.txt` via form key `file`.
 - **`application/json`**: Body containing `{"document_text": "Clause 1...\n\nClause 2..."}`.
+
+PDF upload requires the PyMuPDF build extra, which is also included in
+`requirements.txt`. Limits are 10 MiB per file, 100 PDF pages, 100 clauses
+and 4,000 characters per normalized clause. JSON requests use the server's
+regular request size limit. Over-limit requests return HTTP 413. Unreadable,
+locked or textless PDFs return HTTP 422. Run OCR on scanned pages before
+uploading if their contents are needed.
+
+PDF text blocks are analyzed in physical page order. Each clause includes
+`tender_page` (one-based for PDF, null for text) and up to three
+`recommendations` with the same standards evidence fields as
+`POST /v1/analyze`. Those evidence pages refer to the standards corpus.
+The response includes `page_count` and `pages_without_text`. A page can
+contain graphics or scanned text even when extraction returns no text.
 
 ```bash
 curl -X POST http://127.0.0.1:5000/v1/analyze/document \
@@ -196,17 +234,23 @@ curl -X POST http://127.0.0.1:5000/v1/analyze/document \
 {
   "status": "processed",
   "request_id": "7d9b231c-1a2f-4e8c-bb01-e5d4a3b2c1f0",
-  "paragraphs_analyzed": 4,
+  "paragraphs_analyzed": 1,
+  "page_count": 1,
+  "pages_without_text": [],
   "clauses": [
     {
-      "clause_text": "The contractor shall provide integral waterproofing compound for all basement concrete...",
-      "matched_standards": ["SP 7:2026", "IS 2645"]
+      "clause_text": "The contractor shall subscribe to a cloud email backup service.",
+      "tender_page": 1,
+      "matched_standards": [],
+      "recommendations": []
     }
   ],
   "extracted_requirements": [
     {
-      "clause_text": "The contractor shall provide integral waterproofing compound for all basement concrete...",
-      "matched_standards": ["SP 7:2026", "IS 2645"]
+      "clause_text": "The contractor shall subscribe to a cloud email backup service.",
+      "tender_page": 1,
+      "matched_standards": [],
+      "recommendations": []
     }
   ]
 }

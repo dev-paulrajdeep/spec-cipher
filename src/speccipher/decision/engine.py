@@ -266,13 +266,27 @@ class DecisionEngine:
 
             best_rerank: RerankScore = rerank_scores[evidence[0].chunk.chunk_id]
             rerank_score = best_rerank.normalized_score
-            final_score = (
+            lexical = isinstance(active_reranker, TokenOverlapReranker)
+            if lexical and not applicability.requirement:
+                rejection_reasons.add("INSUFFICIENT_EVIDENCE")
+                continue
+            evidence_score = (
                 self.rerank_weight * rerank_score
                 + (1.0 - self.rerank_weight) * applicability.overall
             )
-            if not isfinite(final_score) or final_score < self.minimum_final_score:
+            if not isfinite(evidence_score) or evidence_score < self.minimum_final_score:
                 rejection_reasons.add("INSUFFICIENT_EVIDENCE")
                 continue
+
+            # Short headings can beat a full clause on Jaccard alone. Give an
+            # admitted standard credit for its title without inventing scope.
+            final_score = evidence_score
+            if lexical:
+                terms = requirement.features.requirement_tokens
+                shared = terms & tokenize(title)
+                if len(shared & tokenize(evidence_text)) >= 2:
+                    title_coverage = len(shared) / len(terms)
+                    final_score += self.rerank_weight * max(0.0, title_coverage - rerank_score)
             provisional.append(
                 (
                     Decision(
@@ -289,14 +303,15 @@ class DecisionEngine:
                         reason_codes=("INSUFFICIENT_EVIDENCE",),
                         warnings=warnings,
                     ),
-                    final_score,
+                    evidence_score,
                 )
             )
 
-        provisional.sort(key=lambda item: (-item[1], item[0].standard_code))
+        provisional.sort(key=lambda item: (-item[0].final_score, item[0].standard_code))
         decisions: list[Decision] = []
         for index, (decision, score) in enumerate(provisional):
-            next_score = provisional[index + 1][1] if index + 1 < len(provisional) else 0.0
+            # Title credit must never widen the evidence margin for confidence.
+            next_score = max((s for _, s in provisional[index + 1 :]), default=0.0)
             independent_chunks = {item.chunk.chunk_id for item in decision.candidates}
             if (
                 decision.applicability.scope > 0

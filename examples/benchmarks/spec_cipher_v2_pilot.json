@@ -1,0 +1,262 @@
+{
+  "schema": 1,
+  "label_status": "provisional_assistant_review",
+  "cases": [
+    {
+      "id": "P01",
+      "kind": "match",
+      "input": "Identify the BIS specification for acceptance and grading of natural coarse and fine aggregates used in concrete.",
+      "evidence": {
+        "code": "IS 383:2016",
+        "source_file": "383.pdf",
+        "pages": [
+          8
+        ],
+        "sections": [
+          [
+            "6.1"
+          ],
+          [
+            "6.3"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "P02",
+      "kind": "match",
+      "input": "Use the applicable Indian Standard for designing concrete mix proportions.",
+      "evidence": {
+        "code": "IS 10262:2019",
+        "source_file": "10262.pdf",
+        "pages": [
+          3,
+          4
+        ],
+        "sections": [
+          [
+            "4.1",
+            "4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "P03",
+      "kind": "match",
+      "input": "Identify the product specification for high-strength deformed steel bars and wires for reinforcement.",
+      "evidence": {
+        "code": "IS 1786",
+        "source_file": "is.1786.2008.pdf",
+        "pages": [
+          15
+        ],
+        "sections": [
+          [
+            "8.1"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "P04",
+      "kind": "match",
+      "input": "Use potable water for mixing and curing reservoir concrete.",
+      "evidence": {
+        "code": "IS 456",
+        "source_file": "is.456.2000.pdf",
+        "pages": [
+          27
+        ],
+        "sections": [
+          [
+            "5.4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "P05",
+      "kind": "match",
+      "input": "Determine the sample result from the average of three specimens and evaluate acceptance under IS 456.",
+      "evidence": {
+        "code": "IS 456",
+        "source_file": "is.456.2000.pdf",
+        "pages": [
+          42
+        ],
+        "sections": [
+          [
+            "15.3",
+            "15.4"
+          ],
+          [
+            "16.1"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "P06",
+      "kind": "match",
+      "input": "The designer must specify and show the construction joint locations for the liquid-retaining structure.",
+      "evidence": {
+        "code": "IS 3370 (Part 1):2021",
+        "source_file": "3370_1_2021.pdf",
+        "pages": [
+          13
+        ],
+        "sections": [
+          [
+            "11.5.1",
+            "11.5.1.1"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "P07",
+      "kind": "match",
+      "input": "Perform a watertightness test at the reservoir's maximum water head.",
+      "evidence": {
+        "code": "IS 3370 (Part 1):2021",
+        "source_file": "3370_1_2021.pdf",
+        "pages": [
+          20
+        ],
+        "sections": [
+          [
+            "14.1",
+            "14.2"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "P08",
+      "kind": "match",
+      "input": "Use limit state design under IS 800:2007 for the pre-engineered steel structure.",
+      "evidence": {
+        "code": "IS 800",
+        "source_file": "is.800.2007.pdf",
+        "pages": [
+          42
+        ],
+        "sections": [
+          [
+            "5.1.4",
+            "5.2.1"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "P09",
+      "kind": "match",
+      "input": "Identify the wind-load part of IS 875 for the pre-engineered shed. Use the tender's 47 m/s as an input.",
+      "evidence": {
+        "code": "IS 875 (Part 3):2015",
+        "source_file": "875_3_2015_amd2_reff2020.pdf",
+        "pages": [
+          3
+        ],
+        "sections": [
+          [
+            "1.1"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "P10",
+      "kind": "match",
+      "input": "Apply NBC provisions for automatic sprinkler protection of the building and basement.",
+      "evidence": {
+        "code": "SP 7:2026",
+        "source_file": "sp7_2026_nbc.pdf",
+        "pages": [
+          2828,
+          2829
+        ],
+        "sections": [
+          [
+            "5.1.3"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "P11",
+      "kind": "match",
+      "input": "इस्पात संरचना के प्रत्येक घटक के लिए सबसे प्रतिकूल भार संयोजन और लागू भार गुणांक निर्धारित करें।",
+      "evidence": {
+        "code": "IS 800",
+        "source_file": "is.800.2007.pdf",
+        "pages": [
+          43
+        ],
+        "sections": [
+          [
+            "5.3.3",
+            "4"
+          ]
+        ]
+      },
+      "translate": true
+    },
+    {
+      "id": "P12",
+      "kind": "no_match",
+      "input": "Identify the expressly cited primary code for prestressed concrete under IS 1343."
+    },
+    {
+      "id": "P13",
+      "kind": "no_match",
+      "input": "Identify the expressly cited §7.2 of IS 3370 Part 2 for nominal cover and spacers."
+    },
+    {
+      "id": "P14",
+      "kind": "no_match",
+      "input": "Pay the tender processing fee of ₹2,190 by card or PNB net banking."
+    },
+    {
+      "id": "P15",
+      "kind": "no_match",
+      "input": "EMD is exempt, but every bidder must submit the bid security declaration."
+    },
+    {
+      "id": "P16",
+      "kind": "no_match",
+      "input": "Submit the technical bid and price bid in two separate parts."
+    },
+    {
+      "id": "P17",
+      "kind": "no_match",
+      "input": "Pay the tender fee online through the JDA portal and its payment gateway."
+    },
+    {
+      "id": "P18",
+      "kind": "review",
+      "input": "Use IS 1893:2002 for seismic design of the structure in Zone V.",
+      "review_reason": "edition_mismatch"
+    },
+    {
+      "id": "P19",
+      "kind": "review",
+      "input": [
+        "19.1 Provide a 150 mm water bar at the construction joint.",
+        "19.1 निर्माण जोड़ पर १८० मिमी चौड़ी जलरोधी पट्टी लगाएँ।"
+      ],
+      "review_reason": "bilingual_conflict"
+    },
+    {
+      "id": "P20",
+      "kind": "review",
+      "input": [
+        "20.1 Submit technical and price bids in two separate parts.",
+        "20.1 तकनीकी और मूल्य बोलियाँ एक ही भाग में प्रस्तुत करें।"
+      ],
+      "review_reason": "bilingual_conflict"
+    }
+  ]
+}

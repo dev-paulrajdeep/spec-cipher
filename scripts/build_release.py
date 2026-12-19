@@ -180,9 +180,11 @@ def build_release(
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "total_documents": doc_count,
         "total_chunks": chunk_count,
-        "status": "passed",
-        "quality_gate": "PASSED",
-        "standards": [d["code"] for d in records["documents"] if d.get("code")],
+        "status": "unassessed",
+        "quality_gate": "NOT_ASSESSED",
+        "eligible_documents": sum(d["is_eligible"] for d in records["documents"]),
+        "reference_stubs": sum(d["is_stub"] for d in records["documents"]),
+        "standards": [d["code"] for d in records["documents"] if d["is_eligible"]],
     }
     quality_path.write_text(json.dumps(quality_data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print("QUALITY.json written.")

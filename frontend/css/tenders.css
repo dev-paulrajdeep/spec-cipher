@@ -1,0 +1,16 @@
+.tender-workspace { max-width: 76rem; margin: 2rem auto; padding: 0 1rem; }
+.tender-workspace h1 { margin: 1rem 0 .5rem; }
+.tender-workspace form, .tender-paging { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1rem 0; }
+.tender-workspace button, .tender-workspace select, .tender-workspace input { padding: .45rem .6rem; font: inherit; }
+.tender-workspace button { cursor: pointer; }
+.tender-workspace button:disabled { cursor: default; }
+.tender-workspace progress { max-width: 100%; width: 18rem; }
+.tender-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.tender-columns figure { margin: 0; }
+.tender-columns img { width: 100%; background: white; border: 1px solid #babcc0; }
+.tender-columns figcaption { margin-bottom: .5rem; }
+.tender-clause { padding: 1rem; margin: 0 0 .75rem; border: 1px solid #babcc0; border-radius: .5rem; overflow-wrap: anywhere; }
+.tender-clause h3, .tender-clause p { margin: 0 0 .75rem; }
+.tender-clause textarea { display: block; width: 100%; min-height: 5rem; margin: .5rem 0; padding: .5rem; font: inherit; }
+#tender-error, #tender-page-warning { padding: .75rem; border-left: .2rem solid #ae452b; }
+@media (max-width: 50rem) { .tender-columns { grid-template-columns: 1fr; } }

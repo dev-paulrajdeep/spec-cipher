@@ -95,6 +95,30 @@ def test_projects_single_document_provenance_scope_and_standard_stub():
     assert stub["is_eligible"] == 0
 
 
+def test_bis_projection_keeps_standard_references_and_excludes_address_tokens():
+    document = _document(
+        source_path="IS456/base.pdf",
+        standard_number="IS 456:2000",
+        identity_status="resolved",
+        document_id="is456_2000",
+    )
+    document["relationships"].extend(
+        [
+            {**document["relationships"][0], "target_standard_number": "DELHI-110015"},
+            {**document["relationships"][0], "target_standard_number": "IS 2062 : 2011"},
+        ]
+    )
+    records = records_from_canonical_documents([document])
+    assert {row["target_code"] for row in records["relationships"]} == {
+        "IS 1786:2008",
+        "IS 2062:2011",
+    }
+    assert {row["code"] for row in records["documents"] if row["is_stub"]} == {
+        "IS 1786:2008",
+        "IS 2062:2011",
+    }
+
+
 def test_override_assembles_headerless_volume_with_continuous_absolute_pages():
     first = _document(
         source_path="SP7/volume-1.pdf",

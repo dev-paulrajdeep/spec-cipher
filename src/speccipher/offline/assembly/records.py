@@ -456,6 +456,16 @@ def records_from_canonical_documents(
                 }
             )
 
+    bis_codes = {row["code"] for row in document_rows if row["family"] in {"IS", "SP"}}
+    resolved_relationships = []
+    for row in relationship_rows:
+        if row["source_code"] in bis_codes:
+            target = _resolve_bis_reference(row["target_code"], indexed_codes)
+            if target is None:
+                continue
+            row = {**row, "target_code": target}
+        resolved_relationships.append(row)
+    relationship_rows = resolved_relationships
     stub_rows = _make_stubs(relationship_rows, indexed_codes)
     document_rows.extend(stub_rows)
     document_ids = [row["id"] for row in document_rows]
@@ -495,6 +505,17 @@ def _unique_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             seen.add(key)
             unique.append(row)
     return unique
+
+
+def _resolve_bis_reference(code: str, indexed_codes: set[str]) -> str | None:
+    """Only explicit standards or indexed document IDs can back a BIS reference."""
+    try:
+        target = StandardId.parse(code)
+    except ValueError:
+        return None
+    if target.family == "GENERIC" and target.code not in indexed_codes:
+        return None
+    return target.code
 
 
 def _make_stubs(
